@@ -34,9 +34,6 @@ import '../../features/orders/presentation/my_orders_screen.dart';
 import '../../features/orders/presentation/provider_order_view_screen.dart';
 import '../../features/profile/presentation/delete_account_screen.dart';
 import '../../features/profile/presentation/profile_screen.dart';
-import '../../features/services/presentation/booking_screen.dart';
-import '../../features/services/presentation/my_bookings_screen.dart';
-import '../../features/services/presentation/provider_bookings_screen.dart';
 import '../../features/provider/presentation/listing_form_screen.dart';
 import '../../features/provider/presentation/provider_detail_screen.dart';
 import '../../features/provider/presentation/provider_onboarding_screen.dart';
@@ -44,7 +41,6 @@ import '../../features/ride/presentation/ride_screen.dart';
 import '../../features/search/presentation/search_results_screen.dart';
 import '../../features/settings/presentation/appearance_screen.dart';
 import '../../features/renting/presentation/renting_home_screen.dart';
-import '../../features/services/presentation/service_browse_screen.dart';
 import '../../features/services/presentation/services_screen.dart';
 import '../../features/videoFeed/presentation/video_feed_screen.dart';
 import '../../features/shop/presentation/product_detail_screen.dart';
@@ -273,10 +269,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (c, s) => const WorkspaceScreen(section: 'orders'),
       ),
       GoRoute(
-        path: '/profile/reservations',
-        builder: (c, s) => const ProviderBookingsScreen(),
-      ),
-      GoRoute(
         path: '/profile/categories',
         builder: (c, s) => const WorkspaceScreen(section: 'categories'),
       ),
@@ -297,10 +289,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/profile/orders/:orderId',
         builder: (c, s) =>
             ProviderOrderViewScreen(orderId: s.pathParameters['orderId']!),
-      ),
-      GoRoute(
-        path: '/profile/bookings',
-        builder: (c, s) => const MyBookingsScreen(),
       ),
       GoRoute(
         path: '/settings/appearance',
@@ -350,23 +338,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/services/videos',
         builder: (c, s) => const VideoFeedScreen(),
-      ),
-      GoRoute(
-        path: '/services/all',
-        builder: (c, s) =>
-            ServiceBrowseScreen(parameters: s.uri.queryParameters),
-      ),
-      GoRoute(
-        path: '/services/c/:categoryId',
-        builder: (c, s) => ServiceBrowseScreen(
-          categoryId: s.pathParameters['categoryId'],
-          parameters: s.uri.queryParameters,
-        ),
-      ),
-      GoRoute(
-        path: '/services/booking/:listingId',
-        builder: (c, s) =>
-            BookingScreen(listingId: s.pathParameters['listingId']!),
       ),
       GoRoute(path: '/ride', builder: (c, s) => const RideScreen()),
       GoRoute(path: '/shop', builder: (c, s) => const ShopScreen()),

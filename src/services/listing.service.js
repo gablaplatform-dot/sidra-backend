@@ -5,7 +5,7 @@ import { prisma } from "../config/db.js";
 import { findNearbyProviderIds } from "./geoProviderSearch.js";
 import { haversineDistanceKm } from "../utils/geohash.js";
 import { AudienceService, audienceProviderWhere } from "./audience.service.js";
-import { BOOKING_MODES, normalizeBookingConfig, normalizeServiceItems } from "./serviceBooking.service.js";
+import { BOOKING_MODES, normalizeBookingConfig, normalizeServiceItems } from "./serviceListingBooking.js";
 
 import { effectiveProviderCategory, categoryWithin, lineage } from "../domain/productTaxonomy.js";
 
@@ -629,6 +629,19 @@ export class ListingService {
     }
     if (shopCategoryId) filter.shopCategoryId = { in: await this._expandShopCategoryIds(shopCategoryId) };
     if (serviceCategoryId) filter.serviceCategoryId = { in: await this._expandServiceCategoryIds(serviceCategoryId) };
+    // Retired service categories (and their listings) stay in the database but are no longer
+    // customer-discoverable - only categories still active (e.g. "Renting") can surface here.
+    if (normalizedType !== "product") {
+      const activeServiceCategoryIds = await this._activeServiceCategoryIds();
+      if (filter.serviceCategoryId) {
+        filter.serviceCategoryId = { in: filter.serviceCategoryId.in.filter((id) => activeServiceCategoryIds.includes(id)) };
+      } else {
+        filter.AND = [
+          ...(filter.AND ?? []),
+          { OR: [{ type: { not: "service" } }, { serviceCategoryId: { in: activeServiceCategoryIds } }] }
+        ];
+      }
+    }
     if (bookable === "true" || bookable === true) filter.bookingMode = { not: "none" };
     if (discountOnly === "true" || discountOnly === true) filter.discountPercent = { not: null };
     if (isNew === "true" || isNew === true) filter.isNew = true;
@@ -739,6 +752,14 @@ export class ListingService {
   // "What would you like to find nearby?": matching products and services, nearest first, each with a map pin.
   // The pin is the provider's area rounded to ~1 km, never their exact spot - exact location stays behind
   // the contact unlock. `centre` is where the map should open (the shopper, or the middle of their district).
+  // Every service-taxonomy category id still active - i.e. still customer-discoverable. Retired
+  // categories (and their listings) are kept in the database (isActive: false) rather than
+  // deleted, so this just needs re-checking, not caching across the process lifetime.
+  async _activeServiceCategoryIds() {
+    const rows = await prisma.category.findMany({ where: { taxonomyKind: "service", isActive: true }, select: { id: true } });
+    return rows.map((r) => r.id);
+  }
+
   // Looks up the "Renting" ServiceCategory (created once via scripts/create-renting-category.mjs)
   // and its subtree, so the search below still works if it's ever given child categories later.
   async _rentingCategoryIds() {

@@ -30,7 +30,6 @@ export class PaymentService {
     this.orderNotificationService = orderNotificationService;
     this.busBookingService = null;
     this.eventTicketsService = null;
-    this.serviceBookingService = null;
     this.documentService = null;
   }
 
@@ -46,11 +45,6 @@ export class PaymentService {
 
   attachEventTickets(eventTicketsService) {
     this.eventTicketsService = eventTicketsService;
-  }
-
-  // Bookings are wired in after construction too (they need this service to take payments).
-  attachServiceBooking(serviceBookingService) {
-    this.serviceBookingService = serviceBookingService;
   }
 
   // The gateway posts payment results to these URLs. They carry a secret key (derived from JWT_SECRET) so that a
@@ -845,10 +839,6 @@ export class PaymentService {
       this.orderNotificationService.notifyProviderOrderPaid({ orderId }).catch(() => {});
       this.documentService?.issueReceipt({ orderId }).catch(() => {});
     }
-    for (const bookingId of paidBookingIds) {
-      this.serviceBookingService?.notifyPaid(bookingId).catch(() => {});
-    }
-
     for (const orderId of newOrderIds) {
       this.orderNotificationService.notifyProviderNewOrder({ orderId }).catch(() => {});
       // Paid online: the buyer's receipt goes out right away.

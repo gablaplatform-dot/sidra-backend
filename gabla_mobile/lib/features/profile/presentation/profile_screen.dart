@@ -7,7 +7,6 @@ import '../../../core/network/network_providers.dart';
 import '../../../core/theme/font_group.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/page_band.dart';
-import '../../services/presentation/provider_bookings_screen.dart';
 import '../../workspace/application/workspace_providers.dart';
 import '../../workspace/presentation/workspace_screen.dart';
 import '../../auth/application/auth_controller.dart';
@@ -49,12 +48,6 @@ class _AccountProfile extends ConsumerWidget {
         'Purchases and delivery updates',
         '/orders',
         Icons.shopping_bag_outlined,
-      ),
-      (
-        'My bookings',
-        'Stays, appointments and experiences',
-        '/profile/bookings',
-        Icons.event_available_outlined,
       ),
       (
         'Bus tickets',
@@ -210,7 +203,6 @@ class _ProviderProfileState extends ConsumerState<_ProviderProfile> {
     ('categories', 'Shop categories', Icons.category_outlined),
     ('ads', 'Promotions', Icons.campaign_outlined),
     ('orders', 'Orders', Icons.local_shipping_outlined),
-    ('bookings', 'Bookings', Icons.calendar_month_outlined),
     ('documents', 'Documents', Icons.description_outlined),
     ('wallet', 'Wallet', Icons.account_balance_wallet_outlined),
     ('gallery', 'Gallery', Icons.photo_library_outlined),
@@ -307,13 +299,11 @@ class _ProviderProfileState extends ConsumerState<_ProviderProfile> {
               ),
             ),
           ],
-          body: _selected == 'bookings'
-              ? const ProviderBookingsScreen(embedded: true)
-              : WorkspaceScreen(
-                  key: ValueKey(_selected),
-                  section: _selected,
-                  embedded: true,
-                ),
+          body: WorkspaceScreen(
+            key: ValueKey(_selected),
+            section: _selected,
+            embedded: true,
+          ),
         ),
       ),
     );

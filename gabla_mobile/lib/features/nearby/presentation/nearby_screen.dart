@@ -88,12 +88,8 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen> {
   }
 
   void _open(NearbyItem item) {
-    final route = item.type == 'service'
-        ? item.product.bookable
-              ? '/services/booking/${item.id}'
-              : item.product.providerId != null
-              ? '/provider/${item.product.providerId}'
-              : '/shop/product/${item.id}'
+    final route = item.type == 'service' && item.product.providerId != null
+        ? '/provider/${item.product.providerId}'
         : '/shop/product/${item.id}';
     context.push(route);
   }

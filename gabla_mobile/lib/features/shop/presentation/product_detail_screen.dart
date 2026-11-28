@@ -99,11 +99,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
     );
     void primary() {
       if (p.type == 'service') {
-        if (p.bookable) {
-          context.push('/services/booking/${p.id}');
-        } else if (p.providerId != null) {
-          context.push('/provider/${p.providerId}');
-        }
+        if (p.providerId != null) context.push('/provider/${p.providerId}');
       } else {
         order(p.canPayOnline ? 'online' : 'cash');
       }
@@ -217,11 +213,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
-                onPressed: () => context.push(
-                  p.type == 'service'
-                      ? '/services/c/${p.categoryId}'
-                      : '/shop/${p.categoryId}',
-                ),
+                onPressed: () => context.push('/shop/${p.categoryId}'),
                 icon: const Icon(Icons.arrow_back, size: 14),
                 label: Text(node?['name']?.toString() ?? 'Back to category'),
               ),
@@ -563,7 +555,7 @@ class _ServiceDetailBodyState extends ConsumerState<_ServiceDetailBody> {
                   const SizedBox(height: 18),
                   Text(
                     p.price > 0
-                        ? '${formatUgx(p.price)}${widget.categoryName == 'Renting' ? ' / month' : p.bookable ? ' / ${p.booking?.unit.name ?? 'booking'}' : ''}'
+                        ? '${formatUgx(p.price)}${widget.categoryName == 'Renting' ? ' / month' : ''}'
                         : 'Contact for price',
                     style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                       fontWeight: FontWeight.w800,
@@ -639,18 +631,17 @@ class _ServiceDetailBodyState extends ConsumerState<_ServiceDetailBody> {
                       ],
                     ),
                   ],
-                  if (!p.bookable)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 22),
-                      child: Text(
-                        'Arrange service details directly with the provider.',
-                        style: TextStyle(
-                          color: c.onSurfaceVariant,
-                          fontSize: 12,
-                          height: 1.5,
-                        ),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 22),
+                    child: Text(
+                      'Arrange service details directly with the provider.',
+                      style: TextStyle(
+                        color: c.onSurfaceVariant,
+                        fontSize: 12,
+                        height: 1.5,
                       ),
                     ),
+                  ),
                 ],
               ),
             ),
@@ -679,9 +670,9 @@ class _ServiceDetailBodyState extends ConsumerState<_ServiceDetailBody> {
                       borderRadius: BorderRadius.circular(999),
                     ),
                   ),
-                  child: Text(
-                    p.bookable ? 'Book now' : 'Contact provider',
-                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  child: const Text(
+                    'Contact provider',
+                    style: TextStyle(fontWeight: FontWeight.w700),
                   ),
                 ),
               ),
