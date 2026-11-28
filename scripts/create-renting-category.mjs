@@ -1,4 +1,3 @@
-/* eslint-disable no-console */
 // One-time, idempotent: creates the "Renting" ServiceCategory (house-rental listings), mirrored
 // into the directory Category table by CategoryService itself (taxonomyKind: 'service'). Safe to
 // re-run - does nothing if a category named "Renting" already exists.
