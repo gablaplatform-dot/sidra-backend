@@ -44,7 +44,7 @@ final _categoryPhotos = [
     RegExp(r'\b(property|properties|accommodations|accomodations)\b'),
     'categories/properties',
   ),
-  (RegExp(r'\b(rental|rentals)\b'), 'categories/rental'),
+  (RegExp(r'\b(rental|rentals|renting)\b'), 'categories/rental'),
   (RegExp(r'\b(media|photography|marketing)\b'), 'categories/media'),
   (RegExp(r'\b(entertainment|music)\b'), 'categories/entertainment'),
   (RegExp(r'\b(jobs?|legal|consultancy)\b'), 'artwork/jobs'),

@@ -33,6 +33,9 @@ class Product {
     this.providerOnlinePaymentsEnabled = true,
     this.booking,
     this.items = const [],
+    this.lat,
+    this.lng,
+    this.address,
   });
 
   factory Product.fromJson(Map<String, dynamic> json) {
@@ -85,6 +88,9 @@ class Product {
           .whereType<Map>()
           .map((v) => AddOn.fromJson(Map<String, dynamic>.from(v)))
           .toList(),
+      lat: asNum(json['lat'])?.toDouble(),
+      lng: asNum(json['lng'])?.toDouble(),
+      address: json['address'] as String?,
     );
   }
 
@@ -124,5 +130,43 @@ class Product {
   /// The add-ons a customer can pick when booking this listing.
   final List<AddOn> items;
 
+  /// A listing's own location (e.g. a Renting house) - distinct from its
+  /// provider's office/base. Null for every listing kind except Renting.
+  final double? lat, lng;
+  final String? address;
+
   bool get isOnSale => originalPrice != null && originalPrice! > price;
+
+  /// Used by the Renting module's search results, where the card's location
+  /// line should read the listing's own neighbourhood rather than the
+  /// agent's one registered district (an agent can list across several).
+  Product copyWith({String? district}) => Product(
+    id: id,
+    name: name,
+    price: price,
+    originalPrice: originalPrice,
+    discountPercent: discountPercent,
+    isNew: isNew,
+    soldCount: soldCount,
+    description: description,
+    distanceKm: distanceKm,
+    providerId: providerId,
+    providerName: providerName,
+    imageUrl: imageUrl,
+    gallery: gallery,
+    bookable: bookable,
+    bookingMode: bookingMode,
+    type: type,
+    categoryId: categoryId,
+    district: district ?? this.district,
+    createdAt: createdAt,
+    customFields: customFields,
+    onlinePaymentEnabled: onlinePaymentEnabled,
+    providerOnlinePaymentsEnabled: providerOnlinePaymentsEnabled,
+    booking: booking,
+    items: items,
+    lat: lat,
+    lng: lng,
+    address: address,
+  );
 }

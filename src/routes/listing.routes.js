@@ -32,6 +32,12 @@ export const buildListingRoutes = ({ listingController }) => {
     sku: Joi.string().trim().max(120).allow(null).optional(),
     inventory: Joi.number().integer().min(0).allow(null).optional()
   };
+  // A listing's own location (e.g. a Renting house), distinct from its provider's office/base.
+  const locationFields = {
+    lat: Joi.number().min(-90).max(90).allow(null).optional(),
+    lng: Joi.number().min(-180).max(180).allow(null).optional(),
+    address: Joi.string().trim().max(300).allow(null, "").optional()
+  };
 
   // Shared by the result list and the sidebar facet counts so the two can never drift apart:
   // a count is only trustworthy if it was computed from exactly the filters the list used.
@@ -102,6 +108,31 @@ export const buildListingRoutes = ({ listingController }) => {
     "/facets",
     validate(Joi.object(browseQuery).and("lat", "lng", "radiusKm"), "query"),
     listingController.facets
+  );
+
+  // Dedicated search for the Renting module - see ListingService#searchRentals.
+  router.get(
+    "/rentals/search",
+    validate(
+      Joi.object({
+        page: Joi.number().integer().min(1).optional(),
+        limit: Joi.number().integer().min(1).max(100).optional(),
+        sort: Joi.string().valid("newest", "price_asc", "price_desc", "nearest").optional(),
+        q: Joi.string().trim().max(200).optional(),
+        lat: Joi.number().min(-90).max(90).optional(),
+        lng: Joi.number().min(-180).max(180).optional(),
+        radiusKm: Joi.number().min(0).max(1000).optional(),
+        propertyType: Joi.string().trim().max(60).optional(),
+        furnished: Joi.boolean().optional(),
+        minBedrooms: Joi.number().integer().min(0).max(50).optional(),
+        minBathrooms: Joi.number().integer().min(0).max(50).optional(),
+        amenities: Joi.string().trim().max(500).optional(),
+        minPrice: Joi.number().min(0).optional(),
+        maxPrice: Joi.number().min(0).optional()
+      }).and("lat", "lng", "radiusKm"),
+      "query"
+    ),
+    listingController.searchRentals
   );
   router.get(
     "/me",
@@ -184,7 +215,8 @@ export const buildListingRoutes = ({ listingController }) => {
         customFields: boundedAnswers().optional(),
         featured: Joi.boolean().optional(),
         onlinePaymentEnabled: Joi.boolean().optional(),
-        ...enrichmentFields
+        ...enrichmentFields,
+        ...locationFields
       })
     ),
     listingController.create
@@ -210,7 +242,8 @@ export const buildListingRoutes = ({ listingController }) => {
         customFields: boundedAnswers().optional(),
         featured: Joi.boolean().optional(),
         onlinePaymentEnabled: Joi.boolean().optional(),
-        ...enrichmentFields
+        ...enrichmentFields,
+        ...locationFields
       }).min(1)
     ),
     listingController.update

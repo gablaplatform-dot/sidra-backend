@@ -1,14 +1,20 @@
 import '../../../core/network/api_exception.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/location/google_place_picker.dart';
 import '../../../core/media/media_upload_button.dart';
 import '../../../core/media/sound_video_screen.dart';
 import '../../../core/network/network_providers.dart';
 import '../../../core/widgets/async_value_view.dart';
+import '../../ride/domain/ride_location.dart';
 import '../../shop/application/commerce_providers.dart';
 import '../../shop/presentation/commerce_widgets.dart';
 import '../../workspace/application/workspace_providers.dart';
 import '../../workspace/presentation/custom_field_input.dart';
+
+// The Renting category's listings are tied to a specific property, not just the provider's
+// office/base - see ListingService#searchRentals on the backend.
+const _rentingCategoryName = 'Renting';
 
 final listingFormDataProvider =
     FutureProvider.family<Map<String, dynamic>, String?>((ref, id) async {
@@ -47,9 +53,15 @@ final listingFormDataProvider =
     });
 
 class ListingFormScreen extends ConsumerStatefulWidget {
-  const ListingFormScreen({super.key, this.listingId, this.initialType});
+  const ListingFormScreen({
+    super.key,
+    this.listingId,
+    this.initialType,
+    this.initialCategoryId,
+  });
   final String? initialType;
   final String? listingId;
+  final String? initialCategoryId;
   @override
   ConsumerState<ListingFormScreen> createState() => _ListingFormScreenState();
 }
@@ -67,6 +79,7 @@ class _ListingFormScreenState extends ConsumerState<ListingFormScreen> {
   String _bookingMode = 'none';
   String? _category, _collection, _image;
   List<String> _gallery = [];
+  RideLocation? _propertyLocation;
   Map<String, dynamic> _answers = {},
       _booking = {
         'unit': 'hour',
@@ -139,7 +152,8 @@ class _ListingFormScreenState extends ConsumerState<ListingFormScreen> {
               '${listing?['type'] ?? widget.initialType ?? ((data['products'] as List).isEmpty && (data['services'] as List).isNotEmpty ? 'service' : 'product')}';
           _category =
               (listing?['productCategoryId'] ?? listing?['serviceCategoryId'])
-                  as String?;
+                  as String? ??
+              (widget.listingId == null ? widget.initialCategoryId : null);
           _collection = listing?['shopCategoryId'] as String?;
           _bookingMode = '${listing?['bookingMode'] ?? 'none'}';
           _booking = {..._booking, ...?listing?['booking'] as Map?};
@@ -154,6 +168,14 @@ class _ListingFormScreenState extends ConsumerState<ListingFormScreen> {
           _featured = listing?['featured'] == true;
           _isNew = listing?['isNew'] == true;
           _online = listing?['onlinePaymentEnabled'] != false;
+          final lat = listing?['lat'], lng = listing?['lng'];
+          _propertyLocation = (lat is num && lng is num)
+              ? RideLocation(
+                  lat: lat.toDouble(),
+                  lng: lng.toDouble(),
+                  address: '${listing?['address'] ?? ''}',
+                )
+              : null;
           _ready = true;
         }
         final tree = data[_kind == 'service' ? 'services' : 'products'] as List;
@@ -161,6 +183,7 @@ class _ListingFormScreenState extends ConsumerState<ListingFormScreen> {
         final fields =
             (node?['effectiveListingFields'] ?? node?['listingFields'] ?? [])
                 as List;
+        final isRenting = node?['name'] == _rentingCategoryName;
         final collections = _flatten(data['collections'] as List);
         return Form(
           key: _form,
@@ -400,6 +423,39 @@ class _ListingFormScreenState extends ConsumerState<ListingFormScreen> {
                   ),
                 ),
               ],
+              if (isRenting) ...[
+                const CommerceTitle('Property location'),
+                CommercePanel(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        _propertyLocation?.address.isNotEmpty == true
+                            ? _propertyLocation!.address
+                            : 'Pin exactly where this property is so renters can find it.',
+                      ),
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          final picked = await pickGoogleLocation(
+                            context,
+                            title: 'Property location',
+                            initial: _propertyLocation,
+                          );
+                          if (picked != null)
+                            setState(() => _propertyLocation = picked);
+                        },
+                        icon: const Icon(Icons.location_on_outlined),
+                        label: Text(
+                          _propertyLocation == null
+                              ? 'Set location on map'
+                              : 'Change location',
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               if (_kind == 'service') ...[
                 const CommerceTitle('Online reservations'),
                 CommercePanel(
@@ -619,7 +675,9 @@ class _ListingFormScreenState extends ConsumerState<ListingFormScreen> {
                 ),
               const SizedBox(height: 22),
               FilledButton(
-                onPressed: _busy ? null : () => _save(data['provider'] as Map),
+                onPressed: _busy
+                    ? null
+                    : () => _save(data['provider'] as Map, isRenting),
                 child: Padding(
                   padding: const EdgeInsets.all(15),
                   child: Text(_busy ? 'Saving…' : 'Save listing'),
@@ -631,8 +689,12 @@ class _ListingFormScreenState extends ConsumerState<ListingFormScreen> {
       },
     ),
   );
-  Future<void> _save(Map provider) async {
+  Future<void> _save(Map provider, bool isRenting) async {
     if (!_form.currentState!.validate()) return;
+    if (isRenting && _propertyLocation == null) {
+      setState(() => _error = 'Set the property\'s location on the map.');
+      return;
+    }
     final price = double.tryParse(_price.text) ?? 0,
         original = double.tryParse(_original.text),
         discount = int.tryParse(_discount.text),
@@ -679,6 +741,9 @@ class _ListingFormScreenState extends ConsumerState<ListingFormScreen> {
         'featured': _featured,
         'isNew': _isNew,
         'onlinePaymentEnabled': _online,
+        'lat': _propertyLocation?.lat,
+        'lng': _propertyLocation?.lng,
+        'address': _propertyLocation?.address,
         if (_kind == 'service') ...{
           'bookingMode': _bookingMode,
           'booking': _bookingMode == 'none' ? <String, dynamic>{} : _booking,

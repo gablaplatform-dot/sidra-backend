@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../core/sharing/share_links.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -62,7 +63,11 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
         (fetched.isLoading ? widget.previewProduct : null);
     final style = commerceStyle(ref);
     final c = Theme.of(context).colorScheme;
-    final tree = ref.watch(productTreeProvider).valueOrNull ?? [];
+    // Service listings live in the service-category tree, not the product one - using the
+    // wrong tree here meant `node`/`categoryName` were always null for every service listing.
+    final tree =
+        ref.watch(p?.type == 'service' ? serviceTreeProvider : productTreeProvider).valueOrNull ??
+        [];
     if (p == null)
       return Scaffold(
         appBar: const CommerceAppBar(title: 'The details'),
@@ -109,6 +114,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
         product: p,
         busy: fetched.isLoading,
         categoryName: node?['name']?.toString(),
+        fields: fields,
         heroTag: widget.heroTag,
         onPrimary: primary,
       );
@@ -395,12 +401,14 @@ class _ServiceDetailBody extends ConsumerStatefulWidget {
     required this.categoryName,
     required this.heroTag,
     required this.onPrimary,
+    this.fields = const [],
   });
   final Product product;
   final bool busy;
   final String? categoryName;
   final Object? heroTag;
   final VoidCallback onPrimary;
+  final List<Map> fields;
   @override
   ConsumerState<_ServiceDetailBody> createState() => _ServiceDetailBodyState();
 }
@@ -515,6 +523,32 @@ class _ServiceDetailBodyState extends ConsumerState<_ServiceDetailBody> {
                       fontWeight: FontWeight.w800,
                     ),
                   ),
+                  if (widget.categoryName == 'Renting') ...[
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 14,
+                      runSpacing: 6,
+                      children: [
+                        if (p.customFields['bedrooms'] != null)
+                          _FactPill(
+                            Icons.bed_outlined,
+                            '${p.customFields['bedrooms']} bed',
+                          ),
+                        if (p.customFields['bathrooms'] != null)
+                          _FactPill(
+                            Icons.bathtub_outlined,
+                            '${p.customFields['bathrooms']} bath',
+                          ),
+                        if (p.customFields['furnished'] != null)
+                          _FactPill(
+                            Icons.chair_outlined,
+                            p.customFields['furnished'] == true
+                                ? 'Furnished'
+                                : 'Unfurnished',
+                          ),
+                      ],
+                    ),
+                  ],
                   if (p.description?.isNotEmpty ?? false)
                     Padding(
                       padding: const EdgeInsets.only(top: 10),
@@ -529,13 +563,42 @@ class _ServiceDetailBodyState extends ConsumerState<_ServiceDetailBody> {
                   const SizedBox(height: 18),
                   Text(
                     p.price > 0
-                        ? '${formatUgx(p.price)}${p.bookable ? ' / ${p.booking?.unit.name ?? 'booking'}' : ''}'
+                        ? '${formatUgx(p.price)}${widget.categoryName == 'Renting' ? ' / month' : p.bookable ? ' / ${p.booking?.unit.name ?? 'booking'}' : ''}'
                         : 'Contact for price',
                     style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                       fontWeight: FontWeight.w800,
                       color: c.primary,
                     ),
                   ),
+                  if (widget.categoryName == 'Renting' &&
+                      p.lat != null &&
+                      p.lng != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 14),
+                      child: OutlinedButton.icon(
+                        onPressed: () => launchUrl(
+                          Uri.parse(
+                            'https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}',
+                          ),
+                          mode: LaunchMode.externalApplication,
+                        ),
+                        icon: const Icon(Icons.map_outlined, size: 18),
+                        label: Text(p.address ?? 'Open location in Maps'),
+                      ),
+                    ),
+                  if (p.customFields.isNotEmpty) ...[
+                    const SizedBox(height: 22),
+                    Text(
+                      'Specifications',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: c.onSurface,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    CommerceAttributes(values: p.customFields, fields: widget.fields),
+                  ],
                   if (p.items.isNotEmpty) ...[
                     const SizedBox(height: 22),
                     Text(
@@ -626,6 +689,24 @@ class _ServiceDetailBodyState extends ConsumerState<_ServiceDetailBody> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _FactPill extends StatelessWidget {
+  const _FactPill(this.icon, this.label);
+  final IconData icon;
+  final String label;
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 16, color: c.onSurfaceVariant),
+        const SizedBox(width: 5),
+        Text(label, style: TextStyle(color: c.onSurfaceVariant, fontSize: 13)),
+      ],
     );
   }
 }

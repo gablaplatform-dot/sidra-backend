@@ -75,7 +75,13 @@ class ServicesScreen extends ConsumerWidget {
                             itemBuilder: (context, i) => ServiceCategoryChip(
                               category: items[i],
                               selected: false,
-                              onTap: () => context.push('/services/c/${items[i].id}'),
+                              // Renting is its own module (house search, not a generic
+                              // listing browse), so it gets a dedicated destination.
+                              onTap: () => context.push(
+                                items[i].name == 'Renting'
+                                    ? '/services/renting'
+                                    : '/services/c/${items[i].id}',
+                              ),
                             ),
                           ),
                         ),

@@ -328,6 +328,12 @@ model ServiceProduct {
   viewCount      Int               @default(0)
   onlinePaymentEnabled Boolean     @default(true)
   availability   Json              @default("{}")
+  // A listing's own location, distinct from its provider's - one provider/agent can list several
+  // properties in different areas (e.g. Renting). When set, geo search prefers this over the
+  // provider's lat/lng; falls back to the provider's location when null (every other listing kind).
+  lat            Float?
+  lng            Float?
+  address        String?
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
 
