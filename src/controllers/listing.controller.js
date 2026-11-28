@@ -87,6 +87,19 @@ export class ListingController {
     }
   };
 
+  searchRentals = async (req, res, next) => {
+    try {
+      const { amenities, ...rest } = req.query;
+      const result = await this.listingService.searchRentals({
+        ...rest,
+        amenities: amenities === undefined ? undefined : String(amenities).split(",").map((s) => s.trim()).filter(Boolean)
+      });
+      res.status(200).json({ data: result });
+    } catch (e) {
+      next(e);
+    }
+  };
+
   similar = async (req, res, next) => {
     try {
       const result = await this.listingService.similar({ listingId: req.params.listingId, limit: req.query.limit });

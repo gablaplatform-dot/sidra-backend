@@ -225,7 +225,7 @@ export class ListingService {
     }
   }
 
-  async createListing({ actorUserId, name, description, price = 0, type, categoryId, productCategoryId, serviceCategoryId, bookingMode, booking, items, shopCategoryId, media, customFields, featured, onlinePaymentEnabled, originalPrice, discountPercent, isNew, sku, inventory }) {
+  async createListing({ actorUserId, name, description, price = 0, type, categoryId, productCategoryId, serviceCategoryId, bookingMode, booking, items, shopCategoryId, media, customFields, featured, onlinePaymentEnabled, originalPrice, discountPercent, isNew, sku, inventory, lat, lng, address }) {
     const provider = await this.getProviderForUser(actorUserId);
 
     const normalizedType = String(type ?? "").toLowerCase();
@@ -279,7 +279,10 @@ export class ListingService {
         discountPercent: discountPercent !== undefined ? (discountPercent === null ? null : Number(discountPercent)) : null,
         isNew: Boolean(isNew),
         sku: sku !== undefined ? (sku === null ? null : String(sku)) : null,
-        inventory: inventory !== undefined ? (inventory === null ? null : Math.max(0, Number(inventory) | 0)) : null
+        inventory: inventory !== undefined ? (inventory === null ? null : Math.max(0, Number(inventory) | 0)) : null,
+        lat: lat !== undefined ? (lat === null ? null : Number(lat)) : null,
+        lng: lng !== undefined ? (lng === null ? null : Number(lng)) : null,
+        address: address !== undefined ? (address === null ? null : String(address)) : null
       }
     });
     return this._toDto(obj);
@@ -322,6 +325,9 @@ export class ListingService {
     if (updates.isNew !== undefined) update.isNew = Boolean(updates.isNew);
     if (updates.sku !== undefined) update.sku = updates.sku === null ? null : String(updates.sku);
     if (updates.inventory !== undefined) update.inventory = updates.inventory === null ? null : Math.max(0, Number(updates.inventory) | 0);
+    if (updates.lat !== undefined) update.lat = updates.lat === null ? null : Number(updates.lat);
+    if (updates.lng !== undefined) update.lng = updates.lng === null ? null : Number(updates.lng);
+    if (updates.address !== undefined) update.address = updates.address === null ? null : String(updates.address);
     if (updates.discountPercent !== undefined) {
       if (updates.discountPercent === null) {
         update.discountPercent = null;
@@ -476,6 +482,9 @@ export class ListingService {
       customFields: i.customFields,
       availability: i.availability,
       onlinePaymentEnabled: i.onlinePaymentEnabled,
+      lat: i.lat ?? null,
+      lng: i.lng ?? null,
+      address: i.address ?? null,
       createdAt: i.createdAt,
       updatedAt: i.updatedAt
     };
@@ -730,6 +739,102 @@ export class ListingService {
   // "What would you like to find nearby?": matching products and services, nearest first, each with a map pin.
   // The pin is the provider's area rounded to ~1 km, never their exact spot - exact location stays behind
   // the contact unlock. `centre` is where the map should open (the shopper, or the middle of their district).
+  // Looks up the "Renting" ServiceCategory (created once via scripts/create-renting-category.mjs)
+  // and its subtree, so the search below still works if it's ever given child categories later.
+  async _rentingCategoryIds() {
+    if (!this._rentingCategoryIdsCache) {
+      const root = await prisma.serviceCategory.findFirst({ where: { name: "Renting" }, select: { id: true } });
+      this._rentingCategoryIdsCache = root ? await this._expandServiceCategoryIds(root.id) : [];
+    }
+    return this._rentingCategoryIdsCache;
+  }
+
+  // Dedicated search for the Renting module. Houses are listings, not providers - one agent can
+  // list several differently-located properties - so this ranks by the LISTING's own lat/lng
+  // (falling back to its provider's when the listing didn't set one), unlike the provider-centric
+  // marketplace geo-search above. The Renting category is small enough that, like the attrs match
+  // elsewhere in this file, filtering runs in memory over a capped candidate set rather than in SQL.
+  async searchRentals({
+    lat, lng, radiusKm, q, propertyType, furnished, minBedrooms, minBathrooms, amenities,
+    minPrice, maxPrice, sort = "newest", page = 1, limit = 20
+  }) {
+    const categoryIds = await this._rentingCategoryIds();
+    if (!categoryIds.length) return { items: [], total: 0, page: 1, pages: 0 };
+
+    const filter = { status: "approved", serviceCategoryId: { in: categoryIds } };
+    const priceBounds = {};
+    if (Number.isFinite(Number(minPrice)) && minPrice !== undefined && minPrice !== "") priceBounds.gte = Number(minPrice);
+    if (Number.isFinite(Number(maxPrice)) && maxPrice !== undefined && maxPrice !== "") priceBounds.lte = Number(maxPrice);
+    if (Object.keys(priceBounds).length) filter.price = priceBounds;
+    if (q && String(q).trim()) {
+      const needle = String(q).trim();
+      filter.OR = [{ name: { contains: needle } }, { address: { contains: needle } }, { description: { contains: needle } }];
+    }
+    filter.provider = { isApproved: true, moderationStatus: "approved" };
+
+    const candidates = await prisma.serviceProduct.findMany({
+      where: filter,
+      orderBy: [{ createdAt: "desc" }],
+      take: MAX_FILTER_CANDIDATES,
+      include: { provider: { select: { ...PROVIDER_CARD_SELECT, lat: true, lng: true } } }
+    });
+
+    const hasGeo = Number.isFinite(Number(lat)) && Number.isFinite(Number(lng)) && Number.isFinite(Number(radiusKm));
+    const wantedAmenities = (Array.isArray(amenities) ? amenities : amenities ? [amenities] : [])
+      .map((a) => String(a).trim())
+      .filter(Boolean);
+
+    const filtered = candidates
+      .map((item) => {
+        const effLat = item.lat ?? item.provider?.lat ?? null;
+        const effLng = item.lng ?? item.provider?.lng ?? null;
+        const distanceKm = hasGeo && effLat != null && effLng != null
+          ? haversineDistanceKm(Number(lat), Number(lng), effLat, effLng)
+          : null;
+        return { item, effLat, effLng, distanceKm };
+      })
+      .filter(({ effLat, effLng, distanceKm }) => {
+        if (!hasGeo) return true;
+        if (effLat == null || effLng == null) return false;
+        return distanceKm <= Number(radiusKm);
+      })
+      .filter(({ item }) => {
+        const cf = item.customFields ?? {};
+        if (propertyType && String(cf.propertyType ?? "") !== String(propertyType)) return false;
+        if (furnished === "true" || furnished === true) {
+          if (cf.furnished !== true && cf.furnished !== "true") return false;
+        }
+        if (Number.isFinite(Number(minBedrooms)) && !(Number(cf.bedrooms) >= Number(minBedrooms))) return false;
+        if (Number.isFinite(Number(minBathrooms)) && !(Number(cf.bathrooms) >= Number(minBathrooms))) return false;
+        if (wantedAmenities.length) {
+          const have = Array.isArray(cf.amenities) ? cf.amenities.map(String) : [];
+          if (!wantedAmenities.every((a) => have.includes(a))) return false;
+        }
+        return true;
+      });
+
+    const sorted = filtered.sort((a, b) => {
+      if (sort === "price_asc") return a.item.price - b.item.price;
+      if (sort === "price_desc") return b.item.price - a.item.price;
+      if (sort === "nearest" && hasGeo) return (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity);
+      return new Date(b.item.createdAt) - new Date(a.item.createdAt);
+    });
+
+    const normalizedLimit = Math.min(Math.max(Number(limit) || 20, 1), 100);
+    const normalizedPage = Math.max(Number(page) || 1, 1);
+    const start = (normalizedPage - 1) * normalizedLimit;
+    const pageItems = sorted
+      .slice(start, start + normalizedLimit)
+      .map(({ item, distanceKm }) => this._toDto(item, item.provider, distanceKm ?? undefined));
+
+    return {
+      items: pageItems,
+      total: sorted.length,
+      page: normalizedPage,
+      pages: Math.max(1, Math.ceil(sorted.length / normalizedLimit))
+    };
+  }
+
   async nearbyMap({ q, type, lat, lng, radiusKm = 15, district, around, limit = 40 }) {
     const normalizedLimit = Math.min(60, Math.max(1, Number(limit) || 40));
     const hasGeo = Number.isFinite(Number(lat)) && Number.isFinite(Number(lng));

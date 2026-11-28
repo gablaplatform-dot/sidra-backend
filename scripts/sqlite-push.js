@@ -1242,7 +1242,10 @@ const ensureColumn = (table, column, definition) => {
   ["promotions", "videoUrl", "TEXT"],
   ["promotions", "moderationStatus", "TEXT NOT NULL DEFAULT 'approved'"],
   ["service_bookings", "remindAt", "DATETIME"],
-  ["service_bookings", "reminderSentAt", "DATETIME"]
+  ["service_bookings", "reminderSentAt", "DATETIME"],
+  ["service_products", "lat", "REAL"],
+  ["service_products", "lng", "REAL"],
+  ["service_products", "address", "TEXT"]
 ].forEach(([table, column, definition]) => ensureColumn(table, column, definition));
 
 // These indexes have to be created after the ensureColumn pass above, since on a database

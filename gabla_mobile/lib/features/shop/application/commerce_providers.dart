@@ -30,6 +30,12 @@ final productTreeProvider = FutureProvider<List<Map<String, dynamic>>>(
           .map((e) => Map<String, dynamic>.from(e))
           .toList(),
 );
+final serviceTreeProvider = FutureProvider<List<Map<String, dynamic>>>(
+  (ref) async =>
+      (await ref.watch(apiClientProvider).getList('/service-categories'))
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList(),
+);
 final audienceCatalogProvider = FutureProvider<Map<String, dynamic>>(
   (ref) => ref.watch(apiClientProvider).get('/audiences'),
 );

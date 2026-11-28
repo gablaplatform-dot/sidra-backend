@@ -43,6 +43,7 @@ import '../../features/provider/presentation/provider_onboarding_screen.dart';
 import '../../features/ride/presentation/ride_screen.dart';
 import '../../features/search/presentation/search_results_screen.dart';
 import '../../features/settings/presentation/appearance_screen.dart';
+import '../../features/renting/presentation/renting_home_screen.dart';
 import '../../features/services/presentation/service_browse_screen.dart';
 import '../../features/services/presentation/services_screen.dart';
 import '../../features/videoFeed/presentation/video_feed_screen.dart';
@@ -317,6 +318,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             'service' => 'service',
             _ => null,
           },
+          initialCategoryId: s.uri.queryParameters['categoryId'],
         ),
       ),
       GoRoute(
@@ -341,6 +343,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: '/orders', builder: (c, s) => const MyOrdersScreen()),
       GoRoute(path: '/services', builder: (c, s) => const ServicesScreen()),
+      GoRoute(
+        path: '/services/renting',
+        builder: (c, s) => const RentingHomeScreen(),
+      ),
       GoRoute(
         path: '/services/videos',
         builder: (c, s) => const VideoFeedScreen(),
