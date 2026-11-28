@@ -31,7 +31,6 @@ import { AudienceService } from "./services/audience.service.js";
 import { ServiceCategoryService } from "./services/serviceCategory.service.js";
 import { AdminSettingsService } from "./services/adminSettings.service.js";
 import { runMaintenance } from "./jobs/maintenance.js";
-import { ServiceBookingService } from "./services/serviceBooking.service.js";
 import { ContactGuardService } from "./services/ai/contactGuard.service.js";
 import { AiSettingsService } from "./services/ai/aiSettings.service.js";
 import { AiSearchService } from "./services/ai/aiSearch.service.js";
@@ -145,7 +144,6 @@ export const buildApp = () => {
   const aiSettingsService = new AiSettingsService();
   const aiSearchService = new AiSearchService({ aiSettingsService });
   const contactGuardService = new ContactGuardService({ aiSettingsService });
-  const serviceBookingService = new ServiceBookingService();
   const listingService = new ListingService({ aiSearchService, contactGuardService });
   const listingController = new ListingController({ listingService });
 
@@ -213,14 +211,13 @@ export const buildApp = () => {
     callbackUrls: () => paymentService.mobileMoneyCallbackUrls()
   });
   paymentService.attachEventTickets(eventTicketsService);
-  paymentService.attachServiceBooking(serviceBookingService);
   const busOperationsService = new BusOperationsService({ emailService: busEmailService, catalogService: busCatalogService, bookingService: busBookingService });
 
   app.locals.ensureAudiences = () => audienceService.ensureCountries();
   const busManagementService = new BusManagementService({ catalogService:busCatalogService,operatorService:busOperatorService,bookingService:busBookingService });
   busBookingService.management=busManagementService;
   const busRouteDeskService=new BusRouteDeskService({catalogService:busCatalogService});
-  app.locals.runMaintenance = () => runMaintenance({ serviceBookingService, eventTicketsService, busManagementService });
+  app.locals.runMaintenance = () => runMaintenance({ eventTicketsService, busManagementService });
   app.locals.runRideMaintenance = () => rideService.expireStaleOffers();
 
   app.use(
@@ -251,7 +248,6 @@ export const buildApp = () => {
       documentService,
       aiSettingsService,
       aiSearchService,
-      serviceBookingService,
       deviceController
     })
   );

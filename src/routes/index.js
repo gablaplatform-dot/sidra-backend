@@ -23,7 +23,6 @@ import { buildInterestRoutes } from "./interest.routes.js";
 import { buildBusRoutes } from "./bus.routes.js";
 import { buildDocumentRoutes } from "./document.routes.js";
 import { buildAudienceRoutes } from "./audience.routes.js";
-import { buildBookingRoutes } from "./booking.routes.js";
 import { buildAiAdminRoutes } from "./aiAdmin.routes.js";
 import { buildDeviceRoutes } from "./devices.routes.js";
 
@@ -52,7 +51,6 @@ export const buildRoutes = ({
   documentService,
   aiSettingsService,
   aiSearchService,
-  serviceBookingService,
   eventTicketsService,
   deviceController
 }) => {
@@ -88,7 +86,6 @@ export const buildRoutes = ({
   router.use("/promotions", buildPromotionRoutes({ promotionController }));
   router.use("/interest", buildInterestRoutes({ interestController }));
   router.use("/bus", buildBusRoutes(bus));
-  router.use("/bookings", buildBookingRoutes({ serviceBookingService }));
   router.use("/documents", buildDocumentRoutes({ documentService }));
   router.use("/admin", buildAdminDataRoutes({ adminController }));
   router.use("/admin", buildAdminSettingsRoutes({ adminSettingsController }));

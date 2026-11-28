@@ -24,16 +24,7 @@ class _MyOrdersScreenState extends ConsumerState<MyOrdersScreen> {
   Widget build(BuildContext context) {
     final orders = ref.watch(myOrdersProvider);
     return Scaffold(
-      appBar: CommerceAppBar(
-        title: 'Your orders',
-        actions: [
-          IconButton(
-            tooltip: 'My bookings',
-            onPressed: () => context.push('/profile/bookings'),
-            icon: const Icon(Icons.calendar_month_outlined),
-          ),
-        ],
-      ),
+      appBar: const CommerceAppBar(title: 'Your orders'),
       body: OrderUpdates(
         refresh: () async {
           await ref.refresh(myOrdersProvider.future);
