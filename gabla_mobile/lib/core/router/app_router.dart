@@ -41,6 +41,7 @@ import '../../features/ride/presentation/ride_screen.dart';
 import '../../features/search/presentation/search_results_screen.dart';
 import '../../features/settings/presentation/appearance_screen.dart';
 import '../../features/renting/presentation/renting_home_screen.dart';
+import '../../features/renting/presentation/renting_map_screen.dart';
 import '../../features/services/presentation/services_screen.dart';
 import '../../features/videoFeed/presentation/video_feed_screen.dart';
 import '../../features/shop/presentation/product_detail_screen.dart';
@@ -333,6 +334,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/services', builder: (c, s) => const ServicesScreen()),
       GoRoute(
         path: '/services/renting',
+        builder: (c, s) => const RentingMapScreen(),
+      ),
+      GoRoute(
+        path: '/services/renting/list',
         builder: (c, s) => const RentingHomeScreen(),
       ),
       GoRoute(

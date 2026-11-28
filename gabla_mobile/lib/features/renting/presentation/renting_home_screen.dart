@@ -44,9 +44,18 @@ class _RentingHomeScreenState extends ConsumerState<RentingHomeScreen> {
   }
 
   Future<void> _listProperty() async {
-    final categoryId = await ref.read(rentingCategoryIdProvider.future);
+    // A signed-out visitor (or one not yet a provider) can't read the provider-only category
+    // picker - let the router's own sign-in redirect handle them instead of throwing here.
+    String? categoryId;
+    try {
+      categoryId = await ref.read(rentingCategoryIdProvider.future);
+    } catch (_) {
+      categoryId = null;
+    }
     if (mounted) {
-      context.push('/profile/listings/new?type=service&categoryId=$categoryId');
+      context.push(
+        '/profile/listings/new?type=service${categoryId != null ? '&categoryId=$categoryId' : ''}',
+      );
     }
   }
 
@@ -65,6 +74,11 @@ class _RentingHomeScreenState extends ConsumerState<RentingHomeScreen> {
       appBar: CommerceAppBar(
         title: 'Renting',
         actions: [
+          IconButton(
+            tooltip: 'Map view',
+            onPressed: () => context.push('/services/renting'),
+            icon: const Icon(Icons.map_outlined),
+          ),
           IconButton(
             tooltip: 'List your property',
             onPressed: _listProperty,
@@ -215,25 +229,33 @@ class _RentingHomeScreenState extends ConsumerState<RentingHomeScreen> {
     BuildContext context,
     RentingSearchController notifier,
     RentingFilters current,
-  ) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (_) => _RentingFilterSheet(initial: current, onApply: notifier.applyFilters),
-    );
-  }
+  ) => openRentingFilterSheet(context, notifier, current);
 }
 
-class _RentingFilterSheet extends StatefulWidget {
-  const _RentingFilterSheet({required this.initial, required this.onApply});
+/// Shared between the map home and the list view - both filter the same
+/// underlying `rentingSearchProvider` state.
+void openRentingFilterSheet(
+  BuildContext context,
+  RentingSearchController notifier,
+  RentingFilters current,
+) {
+  showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (_) => RentingFilterSheet(initial: current, onApply: notifier.applyFilters),
+  );
+}
+
+class RentingFilterSheet extends StatefulWidget {
+  const RentingFilterSheet({super.key, required this.initial, required this.onApply});
   final RentingFilters initial;
   final void Function(RentingFilters Function(RentingFilters)) onApply;
   @override
-  State<_RentingFilterSheet> createState() => _RentingFilterSheetState();
+  State<RentingFilterSheet> createState() => _RentingFilterSheetState();
 }
 
-class _RentingFilterSheetState extends State<_RentingFilterSheet> {
+class _RentingFilterSheetState extends State<RentingFilterSheet> {
   late String? _propertyType = widget.initial.propertyType;
   late bool? _furnished = widget.initial.furnished;
   late int? _minBedrooms = widget.initial.minBedrooms;
