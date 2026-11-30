@@ -26,7 +26,14 @@ export class ServiceCategoryService extends ProductCategoryService {
       const survivingIds=idsWithNonEmptyDescendant(flattenTree(items),await this.nonEmptyCategoryIds());
       items=pruneBySurvivingIds(items,survivingIds);
     }
-    if(providerCategoryId) items=scopedProductTree(items,await prisma.category.findMany({select:{id:true,parentId:true}}),providerCategoryId);
+    if(providerCategoryId) {
+      const scoped=scopedProductTree(items,await prisma.category.findMany({select:{id:true,parentId:true}}),providerCategoryId);
+      // Renting listings are tied to a specific property, not the provider's line of business
+      // (see ListingService#searchRentals) - any provider may list a rental even if their own
+      // assigned business category isn't Renting, so it's exempt from the scoping above.
+      const renting = !scoped.some(n=>n.name==='Renting') && items.find(n=>n.name==='Renting');
+      items = renting ? [...scoped, renting] : scoped;
+    }
     const count=(nodes)=>nodes.reduce((sum,n)=>sum+1+count(n.children),0);
     return {items,total:count(items)};
   }
