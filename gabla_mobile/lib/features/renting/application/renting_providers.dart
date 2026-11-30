@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/network_providers.dart';
-import '../../categories/application/category_providers.dart';
 import '../../shop/domain/product.dart';
 import '../data/renting_repository.dart';
 
@@ -12,9 +11,24 @@ final rentingRepositoryProvider = Provider<RentingRepository>(
 /// The "Renting" ServiceCategory's id - looked up by name (like the backend's
 /// own `ListingService#_rentingCategoryIds`) rather than hardcoded, since the
 /// category is created once per environment by `scripts/create-renting-category.mjs`.
+///
+/// Reads the provider-facing `/service-categories/mine` tree, not the public
+/// `/service-categories` list: the public list hides any category with no
+/// approved listings yet, which would make this resolve to null for the very
+/// first Renting listing ever created. `/mine` never hides empty categories.
 final rentingCategoryIdProvider = FutureProvider<String?>((ref) async {
-  final categories = await ref.watch(serviceCategoriesProvider.future);
-  return categories.where((c) => c.name == 'Renting').firstOrNull?.id;
+  final tree = await ref.watch(apiClientProvider).getList('/service-categories/mine');
+  String? find(List items) {
+    for (final raw in items) {
+      final node = Map<String, dynamic>.from(raw as Map);
+      if (node['name'] == 'Renting') return node['id'] as String?;
+      final found = find(node['children'] as List? ?? []);
+      if (found != null) return found;
+    }
+    return null;
+  }
+
+  return find(tree);
 });
 
 class RentingFilters {

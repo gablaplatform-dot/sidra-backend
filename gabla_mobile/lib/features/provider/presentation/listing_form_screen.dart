@@ -1,11 +1,13 @@
 import '../../../core/network/api_exception.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../core/location/google_place_picker.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../../core/media/media_upload_button.dart';
 import '../../../core/media/sound_video_screen.dart';
 import '../../../core/network/network_providers.dart';
 import '../../../core/widgets/async_value_view.dart';
+import '../../renting/application/geofence.dart';
+import '../../ride/data/device_location_service.dart';
 import '../../ride/domain/ride_location.dart';
 import '../../shop/application/commerce_providers.dart';
 import '../../shop/presentation/commerce_widgets.dart';
@@ -79,7 +81,9 @@ class _ListingFormScreenState extends ConsumerState<ListingFormScreen> {
   String _bookingMode = 'none';
   String? _category, _collection, _image;
   List<String> _gallery = [];
-  RideLocation? _propertyLocation;
+  RideLocation? _propertyLocation, _detectedLocation;
+  bool _locating = false, _uploadingPhoto = false;
+  String? _locationError;
   Map<String, dynamic> _answers = {},
       _booking = {
         'unit': 'hour',
@@ -124,6 +128,96 @@ class _ListingFormScreenState extends ConsumerState<ListingFormScreen> {
       ..._flatten(raw['children'] as List? ?? [], '$prefix${raw['name']} / '),
     ],
   ];
+
+  // Renting listings are location-verified, not location-picked: the app reads the device's own
+  // GPS and the provider only confirms it, so a listing can never be pinned somewhere the provider
+  // isn't actually standing - this is the anti-fraud anchor every photo and the final submit check
+  // against.
+  Future<void> _detectLocation() async {
+    setState(() {
+      _locating = true;
+      _locationError = null;
+    });
+    try {
+      final position = await currentDevicePosition();
+      final located = await const DeviceLocationService().locationAt(
+        position.latitude,
+        position.longitude,
+      );
+      if (mounted) setState(() => _detectedLocation = located);
+    } catch (e) {
+      if (mounted) setState(() => _locationError = '$e');
+    } finally {
+      if (mounted) setState(() => _locating = false);
+    }
+  }
+
+  Future<String> _uploadCapturedPhoto(XFile file, {required String folder}) async {
+    final bytes = await file.readAsBytes();
+    if (bytes.length > 12 * 1024 * 1024) {
+      throw StateError('Choose a photo smaller than 12 MB.');
+    }
+    final api = ref.read(apiClientProvider);
+    final uploaded = await api.uploadMedia(
+      bytes,
+      filename: file.name,
+      contentType: 'image/jpeg',
+      folder: folder,
+    );
+    final url = uploaded['publicUrl'] as String?;
+    if (url == null) throw StateError('Upload did not return a public media URL.');
+    await api.post(
+      '/storage/assets',
+      body: {
+        'key': uploaded['key'],
+        'url': url,
+        'mimeType': 'image/jpeg',
+        'size': bytes.length,
+        'kind': 'image',
+        'metadata': {'scope': folder},
+      },
+    );
+    return url;
+  }
+
+  // Every Renting photo is taken live, never chosen from the gallery, and checked against the
+  // confirmed property location before the camera even opens - a gallery photo or one taken
+  // elsewhere proves nothing about where the provider actually is.
+  Future<void> _captureRentingPhoto({required bool cover}) async {
+    final anchor = _propertyLocation;
+    if (anchor == null) return;
+    setState(() => _error = null);
+    try {
+      final check = await checkRentingGeofence(anchor.lat, anchor.lng);
+      if (!check.withinRange) {
+        setState(
+          () => _error =
+              'You\'re about ${check.distanceMeters.round()} m from the confirmed location - '
+              'move back to the property to add photos.',
+        );
+        return;
+      }
+    } catch (e) {
+      setState(() => _error = '$e');
+      return;
+    }
+    final file = await ImagePicker().pickImage(source: ImageSource.camera, imageQuality: 90);
+    if (file == null || !mounted) return;
+    setState(() => _uploadingPhoto = true);
+    try {
+      final url = await _uploadCapturedPhoto(
+        file,
+        folder: cover ? 'listing-media' : 'listing-gallery',
+      );
+      if (!mounted) return;
+      setState(() => cover ? _image = url : _gallery.add(url));
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
+    } finally {
+      if (mounted) setState(() => _uploadingPhoto = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: CommerceAppBar(
@@ -298,22 +392,122 @@ class _ListingFormScreenState extends ConsumerState<ListingFormScreen> {
                   ],
                 ),
               ),
+              if (isRenting) ...[
+                const CommerceTitle('Confirm the property location'),
+                CommercePanel(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        _propertyLocation != null
+                            ? 'Confirmed: ${_propertyLocation!.address}'
+                            : _detectedLocation != null
+                            ? 'We found you at: ${_detectedLocation!.address}'
+                            : 'Renting verifies every listing against where the provider actually '
+                                  'is - we\'ll read your device\'s location, never a pin you drop '
+                                  'yourself.',
+                        style: _propertyLocation != null
+                            ? const TextStyle(fontWeight: FontWeight.w600)
+                            : null,
+                      ),
+                      if (_locationError != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Text(
+                            _locationError!,
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.error,
+                            ),
+                          ),
+                        ),
+                      const SizedBox(height: 12),
+                      if (_detectedLocation != null && _propertyLocation == null)
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: _locating
+                                    ? null
+                                    : () => setState(() => _detectedLocation = null),
+                                child: const Text('Try again'),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: FilledButton(
+                                onPressed: _locating
+                                    ? null
+                                    : () => setState(
+                                        () => _propertyLocation = _detectedLocation,
+                                      ),
+                                child: const Text('Yes, this is the property'),
+                              ),
+                            ),
+                          ],
+                        )
+                      else
+                        OutlinedButton.icon(
+                          onPressed: _locating ? null : _detectLocation,
+                          icon: _locating
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(Icons.my_location),
+                          label: Text(
+                            _locating
+                                ? 'Finding you…'
+                                : _propertyLocation == null
+                                ? 'Detect my location'
+                                : 'Re-detect my location',
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
               const CommerceTitle('Photos & video'),
               if (_image != null)
                 ClipRRect(
                   borderRadius: BorderRadius.circular(18),
                   child: SizedBox(height: 200, child: CommerceImage(_image)),
                 ),
-              MediaUploadButton(
-                video: false,
-                label: 'Choose cover photo',
-                onUploaded: (u) => setState(() => _image = u),
-              ),
-              MediaUploadButton(
-                folder: 'listing-gallery',
-                label: 'Add gallery photo or video',
-                onUploaded: (u) => setState(() => _gallery.add(u)),
-              ),
+              if (isRenting) ...[
+                if (_propertyLocation == null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Text(
+                      'Confirm the property location above to unlock the camera.',
+                      style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                    ),
+                  ),
+                OutlinedButton.icon(
+                  onPressed: _propertyLocation == null || _uploadingPhoto
+                      ? null
+                      : () => _captureRentingPhoto(cover: true),
+                  icon: Icon(_uploadingPhoto ? Icons.hourglass_top : Icons.camera_alt_outlined),
+                  label: Text(_uploadingPhoto ? 'Uploading…' : 'Take cover photo'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _propertyLocation == null || _uploadingPhoto
+                      ? null
+                      : () => _captureRentingPhoto(cover: false),
+                  icon: Icon(_uploadingPhoto ? Icons.hourglass_top : Icons.camera_alt_outlined),
+                  label: Text(_uploadingPhoto ? 'Uploading…' : 'Take another photo'),
+                ),
+              ] else ...[
+                MediaUploadButton(
+                  video: false,
+                  label: 'Choose cover photo',
+                  onUploaded: (u) => setState(() => _image = u),
+                ),
+                MediaUploadButton(
+                  folder: 'listing-gallery',
+                  label: 'Add gallery photo or video',
+                  onUploaded: (u) => setState(() => _gallery.add(u)),
+                ),
+              ],
               Wrap(
                 spacing: 8,
                 children: [
@@ -423,39 +617,6 @@ class _ListingFormScreenState extends ConsumerState<ListingFormScreen> {
                   ),
                 ),
               ],
-              if (isRenting) ...[
-                const CommerceTitle('Property location'),
-                CommercePanel(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        _propertyLocation?.address.isNotEmpty == true
-                            ? _propertyLocation!.address
-                            : 'Pin exactly where this property is so renters can find it.',
-                      ),
-                      const SizedBox(height: 12),
-                      OutlinedButton.icon(
-                        onPressed: () async {
-                          final picked = await pickGoogleLocation(
-                            context,
-                            title: 'Property location',
-                            initial: _propertyLocation,
-                          );
-                          if (picked != null)
-                            setState(() => _propertyLocation = picked);
-                        },
-                        icon: const Icon(Icons.location_on_outlined),
-                        label: Text(
-                          _propertyLocation == null
-                              ? 'Set location on map'
-                              : 'Change location',
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
               if (_error != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 16),
@@ -485,7 +646,7 @@ class _ListingFormScreenState extends ConsumerState<ListingFormScreen> {
   Future<void> _save(Map provider, bool isRenting) async {
     if (!_form.currentState!.validate()) return;
     if (isRenting && _propertyLocation == null) {
-      setState(() => _error = 'Set the property\'s location on the map.');
+      setState(() => _error = 'Detect and confirm the property\'s location first.');
       return;
     }
     final price = double.tryParse(_price.text) ?? 0,
@@ -515,6 +676,28 @@ class _ListingFormScreenState extends ConsumerState<ListingFormScreen> {
       _busy = true;
       _error = null;
     });
+    if (isRenting) {
+      // One last anti-fraud check: confirming the location and filling in the rest of the form
+      // can be minutes apart, so re-verify the provider is still there right before it goes live.
+      try {
+        final check = await checkRentingGeofence(_propertyLocation!.lat, _propertyLocation!.lng);
+        if (!check.withinRange) {
+          setState(() {
+            _busy = false;
+            _error =
+                'You\'re about ${check.distanceMeters.round()} m from the confirmed location - '
+                'submit from the property.';
+          });
+          return;
+        }
+      } catch (e) {
+        setState(() {
+          _busy = false;
+          _error = '$e';
+        });
+        return;
+      }
+    }
     try {
       final payload = {
         'name': _name.text.trim(),

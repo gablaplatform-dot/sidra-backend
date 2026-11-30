@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/theme/font_group.dart';
 import '../../ride/data/device_location_service.dart';
-import '../../shop/presentation/commerce_widgets.dart';
-import '../../shop/presentation/product_layout.dart';
+import '../../shop/presentation/commerce_widgets.dart' show CommerceEmpty, CommerceLoading;
 import '../application/renting_providers.dart';
+import 'renting_design.dart';
+import 'widgets/property_card.dart';
 
 const _propertyTypes = ['Apartment', 'House', 'Bedsitter', 'Single Room', 'Rooms'];
 const _amenityOptions = [
@@ -13,10 +15,8 @@ const _amenityOptions = [
   'Gated compound', 'Prepaid electricity', 'Balcony', 'Internet ready', 'Pets allowed',
 ];
 
-/// The Renting module's home: a house-rental finder modelled on NyumbaUg's
-/// list+filters browse view, built on Gabla's own listing/provider system
-/// (see ListingService#searchRentals). The interactive map view NyumbaUg
-/// also offers is deliberately deferred - this ships the list-first MVP.
+/// The Renting module's "List" view: the same search/filter state as the map
+/// home, read as a scrollable list instead - see ListingService#searchRentals.
 class RentingHomeScreen extends ConsumerStatefulWidget {
   const RentingHomeScreen({super.key});
   @override
@@ -44,9 +44,18 @@ class _RentingHomeScreenState extends ConsumerState<RentingHomeScreen> {
   }
 
   Future<void> _listProperty() async {
-    final categoryId = await ref.read(rentingCategoryIdProvider.future);
+    // A signed-out visitor (or one not yet a provider) can't read the provider-only category
+    // picker - let the router's own sign-in redirect handle them instead of throwing here.
+    String? categoryId;
+    try {
+      categoryId = await ref.read(rentingCategoryIdProvider.future);
+    } catch (_) {
+      categoryId = null;
+    }
     if (mounted) {
-      context.push('/profile/listings/new?type=service&categoryId=$categoryId');
+      context.push(
+        '/profile/listings/new?type=service${categoryId != null ? '&categoryId=$categoryId' : ''}',
+      );
     }
   }
 
@@ -62,75 +71,85 @@ class _RentingHomeScreenState extends ConsumerState<RentingHomeScreen> {
     final notifier = ref.read(rentingSearchProvider.notifier);
     final f = state.filters;
     return Scaffold(
-      appBar: CommerceAppBar(
-        title: 'Renting',
+      backgroundColor: RentingColors.cream,
+      appBar: AppBar(
+        backgroundColor: RentingColors.cream,
+        surfaceTintColor: RentingColors.cream,
+        title: const Text('Renting'),
         actions: [
+          IconButton(
+            tooltip: 'Map view',
+            onPressed: () => context.push('/services/renting'),
+            icon: const Icon(Icons.map_outlined, color: RentingColors.ink),
+          ),
           IconButton(
             tooltip: 'List your property',
             onPressed: _listProperty,
-            icon: const Icon(Icons.add_home_outlined),
+            icon: const Icon(Icons.add_home_outlined, color: RentingColors.ink),
           ),
         ],
       ),
       body: RefreshIndicator(
+        color: RentingColors.accent,
         onRefresh: () async => notifier.retry(),
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
           children: [
-            Text(
-              'Find your next home.',
-              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.w800,
-              ),
-            ),
+            Text('Find your next home.', style: AppTypography.of(context).display(size: 26)),
             const SizedBox(height: 4),
             Text(
               'Explore the neighbourhood, contact the provider, make it yours.',
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
+              style: TextStyle(color: Colors.grey.shade600),
             ),
             const SizedBox(height: 16),
             Row(
               children: [
                 Expanded(
-                  child: TextField(
-                    controller: _query,
-                    textInputAction: TextInputAction.search,
-                    decoration: const InputDecoration(
-                      prefixIcon: Icon(Icons.search),
-                      hintText: 'Try Ntinda, Kisaasi or Entebbe',
-                      border: OutlineInputBorder(),
-                      isDense: true,
+                  child: Material(
+                    color: Colors.white,
+                    elevation: 2,
+                    shadowColor: Colors.black12,
+                    borderRadius: BorderRadius.circular(16),
+                    child: TextField(
+                      controller: _query,
+                      textInputAction: TextInputAction.search,
+                      decoration: const InputDecoration(
+                        prefixIcon: Icon(Icons.search, color: RentingColors.accent),
+                        hintText: 'Try Ntinda, Kisaasi or Entebbe',
+                        border: InputBorder.none,
+                        isDense: true,
+                        contentPadding: EdgeInsets.symmetric(vertical: 14),
+                      ),
+                      onSubmitted: notifier.search,
                     ),
-                    onSubmitted: notifier.search,
                   ),
                 ),
                 const SizedBox(width: 8),
-                IconButton.filledTonal(
+                _SquareIconButton(
                   tooltip: 'Near me',
                   onPressed: _locating ? null : _nearMe,
-                  icon: _locating
+                  child: _locating
                       ? const SizedBox(
                           width: 16,
                           height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          child: CircularProgressIndicator(strokeWidth: 2, color: RentingColors.accent),
                         )
-                      : const Icon(Icons.my_location),
+                      : const Icon(Icons.my_location, color: RentingColors.ink),
                 ),
                 const SizedBox(width: 6),
-                IconButton.filledTonal(
+                _SquareIconButton(
                   tooltip: 'Filters',
-                  onPressed: () => _openFilters(context, notifier, f),
-                  icon: Badge(
+                  onPressed: () => openRentingFilterSheet(context, notifier, f),
+                  child: Badge(
                     isLabelVisible: f.activeCount > 0,
+                    backgroundColor: RentingColors.accent,
                     label: Text('${f.activeCount}'),
-                    child: const Icon(Icons.tune),
+                    child: const Icon(Icons.tune, color: RentingColors.ink),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 20),
             Row(
               children: [
                 Expanded(
@@ -138,7 +157,7 @@ class _RentingHomeScreenState extends ConsumerState<RentingHomeScreen> {
                     state.loading && state.items.isEmpty
                         ? 'Finding homes…'
                         : '${state.total} ${state.total == 1 ? 'home' : 'homes'}',
-                    style: const TextStyle(fontWeight: FontWeight.w700),
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
                   ),
                 ),
                 DropdownButton<String>(
@@ -185,22 +204,32 @@ class _RentingHomeScreenState extends ConsumerState<RentingHomeScreen> {
                 icon: Icons.home_work_outlined,
               )
             else ...[
-              ProductLayout(items: state.items, listView: true),
+              for (final item in state.items)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: PropertyCard(property: item, listView: true),
+                ),
               if (state.hasMore)
                 Padding(
-                  padding: const EdgeInsets.only(top: 8),
+                  padding: const EdgeInsets.only(top: 8, bottom: 8),
                   child: Center(
                     child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: RentingColors.ink,
+                        side: const BorderSide(color: RentingColors.ink),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                      ),
                       onPressed: state.loading ? null : notifier.loadMore,
                       child: Text(state.loading ? 'Loading…' : 'Show more homes'),
                     ),
                   ),
                 ),
             ],
-            const SizedBox(height: 24),
+            const SizedBox(height: 10),
             Center(
               child: TextButton.icon(
                 onPressed: _listProperty,
+                style: TextButton.styleFrom(foregroundColor: RentingColors.accentDark),
                 icon: const Icon(Icons.add_home_outlined),
                 label: const Text('List your property on Renting'),
               ),
@@ -210,30 +239,58 @@ class _RentingHomeScreenState extends ConsumerState<RentingHomeScreen> {
       ),
     );
   }
-
-  void _openFilters(
-    BuildContext context,
-    RentingSearchController notifier,
-    RentingFilters current,
-  ) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (_) => _RentingFilterSheet(initial: current, onApply: notifier.applyFilters),
-    );
-  }
 }
 
-class _RentingFilterSheet extends StatefulWidget {
-  const _RentingFilterSheet({required this.initial, required this.onApply});
+class _SquareIconButton extends StatelessWidget {
+  const _SquareIconButton({required this.child, required this.onPressed, required this.tooltip});
+  final Widget child;
+  final VoidCallback? onPressed;
+  final String tooltip;
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Colors.white,
+    elevation: 2,
+    shadowColor: Colors.black12,
+    borderRadius: BorderRadius.circular(16),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: onPressed,
+      child: Tooltip(
+        message: tooltip,
+        child: SizedBox(width: 48, height: 48, child: Center(child: child)),
+      ),
+    ),
+  );
+}
+
+/// Shared between the map home and the list view - both filter the same
+/// underlying `rentingSearchProvider` state.
+void openRentingFilterSheet(
+  BuildContext context,
+  RentingSearchController notifier,
+  RentingFilters current,
+) {
+  showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.white,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    showDragHandle: true,
+    builder: (_) => RentingFilterSheet(initial: current, onApply: notifier.applyFilters),
+  );
+}
+
+class RentingFilterSheet extends StatefulWidget {
+  const RentingFilterSheet({super.key, required this.initial, required this.onApply});
   final RentingFilters initial;
   final void Function(RentingFilters Function(RentingFilters)) onApply;
   @override
-  State<_RentingFilterSheet> createState() => _RentingFilterSheetState();
+  State<RentingFilterSheet> createState() => _RentingFilterSheetState();
 }
 
-class _RentingFilterSheetState extends State<_RentingFilterSheet> {
+class _RentingFilterSheetState extends State<RentingFilterSheet> {
   late String? _propertyType = widget.initial.propertyType;
   late bool? _furnished = widget.initial.furnished;
   late int? _minBedrooms = widget.initial.minBedrooms;
@@ -252,6 +309,33 @@ class _RentingFilterSheetState extends State<_RentingFilterSheet> {
     super.dispose();
   }
 
+  Widget _sectionLabel(String text) =>
+      Text(text, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13));
+
+  Widget _pillChoice<T>({
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) => Material(
+    color: selected ? RentingColors.accent : Colors.grey.shade100,
+    borderRadius: BorderRadius.circular(999),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(999),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: 12.5,
+            color: selected ? Colors.white : RentingColors.ink,
+          ),
+        ),
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) => SafeArea(
     child: Padding(
@@ -265,20 +349,28 @@ class _RentingFilterSheetState extends State<_RentingFilterSheet> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              'Find the right fit',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
+            Text('Find the right fit', style: AppTypography.of(context).display(size: 22)),
             const SizedBox(height: 4),
-            const Text('All prices are monthly rent in Uganda shillings.'),
-            const SizedBox(height: 16),
+            Text(
+              'All prices are monthly rent in Uganda shillings.',
+              style: TextStyle(color: Colors.grey.shade600),
+            ),
+            const SizedBox(height: 18),
             Row(
               children: [
                 Expanded(
                   child: TextField(
                     controller: _minPrice,
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Minimum rent'),
+                    decoration: InputDecoration(
+                      labelText: 'Minimum rent',
+                      filled: true,
+                      fillColor: Colors.grey.shade100,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -286,62 +378,101 @@ class _RentingFilterSheetState extends State<_RentingFilterSheet> {
                   child: TextField(
                     controller: _maxPrice,
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Maximum rent'),
+                    decoration: InputDecoration(
+                      labelText: 'Maximum rent',
+                      filled: true,
+                      fillColor: Colors.grey.shade100,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 14),
-            DropdownButtonFormField<String>(
-              initialValue: _propertyType,
-              decoration: const InputDecoration(labelText: 'Property type'),
-              items: [
-                const DropdownMenuItem(value: null, child: Text('Any type')),
+            const SizedBox(height: 18),
+            _sectionLabel('Property type'),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _pillChoice(
+                  label: 'Any',
+                  selected: _propertyType == null,
+                  onTap: () => setState(() => _propertyType = null),
+                ),
                 for (final t in _propertyTypes)
-                  DropdownMenuItem(value: t, child: Text(t)),
+                  _pillChoice(
+                    label: t,
+                    selected: _propertyType == t,
+                    onTap: () => setState(() => _propertyType = t),
+                  ),
               ],
-              onChanged: (v) => setState(() => _propertyType = v),
             ),
-            const SizedBox(height: 14),
-            DropdownButtonFormField<int>(
-              initialValue: _minBedrooms,
-              decoration: const InputDecoration(labelText: 'Bedrooms'),
-              items: [
-                const DropdownMenuItem(value: null, child: Text('Any')),
+            const SizedBox(height: 18),
+            _sectionLabel('Bedrooms'),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _pillChoice(
+                  label: 'Any',
+                  selected: _minBedrooms == null,
+                  onTap: () => setState(() => _minBedrooms = null),
+                ),
                 for (final n in [1, 2, 3, 4])
-                  DropdownMenuItem(value: n, child: Text('$n+ bedrooms')),
+                  _pillChoice(
+                    label: '$n+',
+                    selected: _minBedrooms == n,
+                    onTap: () => setState(() => _minBedrooms = n),
+                  ),
               ],
-              onChanged: (v) => setState(() => _minBedrooms = v),
             ),
-            const SizedBox(height: 14),
-            DropdownButtonFormField<bool>(
-              initialValue: _furnished,
-              decoration: const InputDecoration(labelText: 'Furnishing'),
-              items: const [
-                DropdownMenuItem(value: null, child: Text('Any')),
-                DropdownMenuItem(value: true, child: Text('Furnished')),
-                DropdownMenuItem(value: false, child: Text('Unfurnished')),
+            const SizedBox(height: 18),
+            _sectionLabel('Furnishing'),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _pillChoice(
+                  label: 'Any',
+                  selected: _furnished == null,
+                  onTap: () => setState(() => _furnished = null),
+                ),
+                _pillChoice(
+                  label: 'Furnished',
+                  selected: _furnished == true,
+                  onTap: () => setState(() => _furnished = true),
+                ),
+                _pillChoice(
+                  label: 'Unfurnished',
+                  selected: _furnished == false,
+                  onTap: () => setState(() => _furnished = false),
+                ),
               ],
-              onChanged: (v) => setState(() => _furnished = v),
             ),
-            const SizedBox(height: 14),
-            const Text('Amenities', style: TextStyle(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 18),
+            _sectionLabel('Amenities'),
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
               runSpacing: 8,
               children: [
                 for (final a in _amenityOptions)
-                  FilterChip(
-                    label: Text(a),
+                  _pillChoice(
+                    label: a,
                     selected: _amenities.contains(a),
-                    onSelected: (sel) => setState(
-                      () => sel ? _amenities.add(a) : _amenities.remove(a),
+                    onTap: () => setState(
+                      () => _amenities.contains(a) ? _amenities.remove(a) : _amenities.add(a),
                     ),
                   ),
               ],
             ),
-            const SizedBox(height: 22),
+            const SizedBox(height: 24),
             Row(
               children: [
                 TextButton(
@@ -353,10 +484,16 @@ class _RentingFilterSheetState extends State<_RentingFilterSheet> {
                     _minPrice.clear();
                     _maxPrice.clear();
                   }),
+                  style: TextButton.styleFrom(foregroundColor: RentingColors.ink),
                   child: const Text('Reset'),
                 ),
                 const Spacer(),
                 FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: RentingColors.accent,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+                  ),
                   onPressed: () {
                     widget.onApply(
                       (f) => f.copyWith(
