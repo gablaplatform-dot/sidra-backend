@@ -155,6 +155,18 @@ class _WorkspaceListingsState extends ConsumerState<WorkspaceListings> {
     final tree = workspaceItems(
       ref.watch(workspaceDataProvider(path)).valueOrNull,
     ).map(Category.fromJson).toList();
+    // Renting listings can only be created under the provider's own assigned business category
+    // (see ServiceCategoryService#getNestedCategories' scopedProductTree pruning on the backend),
+    // so the shortcut below only ever shows for a provider actually eligible to list rentals -
+    // sourced from their own scoped tree, not the public /service-categories list.
+    final myServiceTree = workspaceItems(
+      ref.watch(workspaceDataProvider('/service-categories/mine')).valueOrNull,
+    ).map(Category.fromJson).toList();
+    final rentingCategoryId = _categoryPaths(myServiceTree)
+        .map((p) => p.node)
+        .where((n) => n.name == 'Renting')
+        .firstOrNull
+        ?.id;
     final paths = _categoryPaths(tree).toList();
     final categories = {
       '': 'All categories',
@@ -191,8 +203,16 @@ class _WorkspaceListingsState extends ConsumerState<WorkspaceListings> {
       _status.isNotEmpty,
       _min != null || _max != null,
     ].where((active) => active).length;
-    final addLabel = product ? 'Add product' : 'Add service';
-    void add() => context.push('/profile/listings/new?type=$kind');
+    final isRentingFilter =
+        rentingCategoryId != null && _category == rentingCategoryId;
+    final addLabel = isRentingFilter
+        ? 'Add rental'
+        : (product ? 'Add product' : 'Add service');
+    void add() => context.push(
+      isRentingFilter
+          ? '/profile/listings/new?type=service&categoryId=$rentingCategoryId'
+          : '/profile/listings/new?type=$kind',
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -202,13 +222,32 @@ class _WorkspaceListingsState extends ConsumerState<WorkspaceListings> {
           children: [
             Text('My listings', style: theme.textTheme.headlineSmall),
             const SizedBox(height: 12),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: FilledButton.icon(
-                onPressed: add,
-                icon: const Icon(Icons.add),
-                label: Text(addLabel),
-              ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.icon(
+                  onPressed: add,
+                  icon: const Icon(Icons.add),
+                  label: Text(addLabel),
+                ),
+                if (rentingCategoryId != null)
+                  isRentingFilter
+                      ? FilledButton.tonalIcon(
+                          onPressed: () => setState(_resetFilters),
+                          icon: const Icon(Icons.home_work_outlined),
+                          label: const Text('Renting'),
+                        )
+                      : OutlinedButton.icon(
+                          onPressed: () => setState(() {
+                            _kind = 'service';
+                            _resetFilters();
+                            _category = rentingCategoryId;
+                          }),
+                          icon: const Icon(Icons.home_work_outlined),
+                          label: const Text('Renting'),
+                        ),
+              ],
             ),
             const SizedBox(height: 16),
             SegmentedButton<String>(
@@ -306,19 +345,27 @@ class _WorkspaceListingsState extends ConsumerState<WorkspaceListings> {
           color: colors.surface,
           children: [
             Text(
-              '${rows.length} ${product ? 'products' : 'services'}',
+              '${rows.length} ${isRentingFilter ? 'rentals' : product ? 'products' : 'services'}',
               style: theme.textTheme.labelLarge,
             ),
             const SizedBox(height: 12),
             if (rows.isEmpty)
               CommerceEmpty(
-                title: (product ? productCount : serviceCount) == 0
+                title: isRentingFilter
+                    ? 'No rental listings yet'
+                    : (product ? productCount : serviceCount) == 0
                     ? (product ? 'No products yet' : 'No services yet')
                     : 'No matching listings',
-                message: filterCount > 0 || query.isNotEmpty
+                message: isRentingFilter
+                    ? 'Add your first rental to list it to renters.'
+                    : filterCount > 0 || query.isNotEmpty
                     ? 'Try another search or clear the filters.'
                     : 'Add a listing to your business profile.',
-                icon: Icons.inventory_2_outlined,
+                icon: isRentingFilter
+                    ? Icons.home_work_outlined
+                    : Icons.inventory_2_outlined,
+                onAction: isRentingFilter ? add : null,
+                action: addLabel,
               )
             else
               LayoutBuilder(
