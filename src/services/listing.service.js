@@ -83,11 +83,16 @@ export class ListingService {
     if (!category) throw new AppError({ message: "Category not found", statusCode: 404, code: "CATEGORY_NOT_FOUND" });
     const directory=await prisma.category.findMany();
     const canonical=directory.find(c=>c.id===serviceCategoryId);
-    if(!canonical || canonical.taxonomyKind!=="service" || !categoryWithin(directory,serviceCategoryId,providerCategoryId)) throw new AppError({message:"Choose a service subcategory within your business category",statusCode:400,code:"SERVICE_CATEGORY_OUTSIDE_BUSINESS"});
+    // The provider category picker exposes the canonical Renting root to every provider.
+    const isRenting = canonical?.name === "Renting" && !canonical.parentId;
+    if (!canonical || canonical.taxonomyKind !== "service" ||
+        (!isRenting && !categoryWithin(directory, serviceCategoryId, providerCategoryId))) {
+      throw new AppError({ message: "Choose a service subcategory within your business category", statusCode: 400, code: "SERVICE_CATEGORY_OUTSIDE_BUSINESS" });
+    }
     if(!canonical.isActive || directory.some(c=>lineage(directory,serviceCategoryId).includes(c.id) && !c.isActive)) throw new AppError({message:"This category is inactive",statusCode:400,code:"CATEGORY_INACTIVE"});
     const childCount = await prisma.category.count({ where: { parentId: serviceCategoryId, isActive:true } });
     if (childCount > 0) throw new AppError({ message: "Choose a more specific subcategory", statusCode: 400, code: "CATEGORY_NOT_LEAF" });
-    return category;
+    return { ...category, isRenting };
   }
 
   // The questions that apply to a category: its own plus every ancestor's (a child overrides by key).
@@ -238,7 +243,18 @@ export class ListingService {
     if (normalizedType === "product") {
       await this.assertProductCategory(productCategoryId, provider.categoryId);
     } else {
-      await this.assertServiceCategory(serviceCategoryId, provider.categoryId);
+      const { isRenting } = await this.assertServiceCategory(serviceCategoryId, provider.categoryId);
+      if (isRenting) {
+        if (!Number.isFinite(lat) || Math.abs(lat) > 90 || !Number.isFinite(lng) || Math.abs(lng) > 180) {
+          throw new AppError({ message: "Confirm the property location", statusCode: 400, code: "RENTAL_LOCATION_REQUIRED" });
+        }
+        if (!media?.imageUrl) {
+          throw new AppError({ message: "Add a cover photo for the rental", statusCode: 400, code: "RENTAL_PHOTO_REQUIRED" });
+        }
+        if (!Number.isFinite(Number(price)) || Number(price) <= 0) {
+          throw new AppError({ message: "Enter a monthly rent greater than zero", statusCode: 400, code: "RENTAL_PRICE_REQUIRED" });
+        }
+      }
       await this.assertRequiredAnswers(serviceCategoryId, customFields);
       bookingFields = this.normalizeBooking({ bookingMode, booking, price });
       normalizedItems = normalizeServiceItems(items);
@@ -822,8 +838,10 @@ export class ListingService {
       .filter(({ item }) => {
         const cf = item.customFields ?? {};
         if (propertyType && String(cf.propertyType ?? "") !== String(propertyType)) return false;
-        if (furnished === "true" || furnished === true) {
-          if (cf.furnished !== true && cf.furnished !== "true") return false;
+        if (furnished !== undefined) {
+          const wantsFurnished = furnished === true || furnished === "true";
+          const isFurnished = cf.furnished === true || cf.furnished === "true";
+          if (isFurnished !== wantsFurnished) return false;
         }
         if (Number.isFinite(Number(minBedrooms)) && !(Number(cf.bedrooms) >= Number(minBedrooms))) return false;
         if (Number.isFinite(Number(minBathrooms)) && !(Number(cf.bathrooms) >= Number(minBathrooms))) return false;
