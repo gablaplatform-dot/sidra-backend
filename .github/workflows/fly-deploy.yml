@@ -13,6 +13,7 @@ jobs:
   seed:
     if: github.ref == 'refs/heads/codex/kampala-demo-live'
     runs-on: ubuntu-latest
+    timeout-minutes: 4
     permissions:
       contents: read
     steps:
@@ -28,5 +29,6 @@ jobs:
             map(select(.state == "started" and any(.config.mounts[]?; .path == "/data")))
             | if length == 1 then .[0].id else error("Expected one started database-volume machine") end')
           remote_script="/app/scripts/kampala-demo-seed-${GITHUB_RUN_ID}.mjs"
-          flyctl ssh sftp put scripts/seed-kampala-demo-rentals.mjs "$remote_script" -a sidra-api --machine "$machine"
-          flyctl ssh console -a sidra-api --machine "$machine" -C "sh -c 'trap \"rm -f $remote_script\" EXIT; test -f /data/sidra.db && NODE_ENV=production DATABASE_URL=file:/data/sidra.db node $remote_script --live'"
+          payload=$(gzip -c scripts/seed-kampala-demo-rentals.mjs | base64 -w0)
+          flyctl machine exec "$machine" -a sidra-api --timeout 45 \
+            "sh -c 'set -e; trap \"rm -f $remote_script\" EXIT; test -f /data/sidra.db; printf %s $payload | base64 -d | gzip -d > $remote_script; NODE_ENV=production DATABASE_URL=file:/data/sidra.db node $remote_script --live'"
