@@ -457,7 +457,7 @@ void main() {
         await tester.pumpWidget(scene(const ShopBrowseScreen()));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
-        await tester.tap(find.text('Filters'));
+        await tester.tap(find.byTooltip('Filters'));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         await tester.tap(find.text('New · 1'));

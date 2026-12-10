@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/form_style.dart';
+
 class WorkspaceField {
   const WorkspaceField(
     this.keyName,
@@ -28,6 +30,9 @@ Future<bool?> showWorkspaceForm(
   useSafeArea: true,
   isScrollControlled: true,
   showDragHandle: true,
+  constraints: const BoxConstraints(maxWidth: 560),
+  backgroundColor: GablaFormSurface.paper,
+  shape: GablaFormSurface.sheetShape,
   builder: (_) =>
       WorkspaceForm(title: title, fields: fields, save: save, action: action),
 );
@@ -69,18 +74,22 @@ class _WorkspaceFormState extends State<WorkspaceForm> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      GablaFormSurface(child: Builder(builder: _buildForm));
+
+  Widget _buildForm(BuildContext context) {
+    final theme = Theme.of(context);
     final form = Form(
       key: _form,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(widget.title, style: Theme.of(context).textTheme.headlineSmall),
-          const SizedBox(height: 22),
+          Text(widget.title, style: theme.textTheme.titleLarge),
+          const SizedBox(height: 20),
           for (final f in widget.fields)
             Padding(
-              padding: const EdgeInsets.only(bottom: 14),
+              padding: const EdgeInsets.only(bottom: 16),
               child: f.type == 'bool'
                   ? SwitchListTile(
                       contentPadding: EdgeInsets.zero,
@@ -90,51 +99,60 @@ class _WorkspaceFormState extends State<WorkspaceForm> {
                           ? null
                           : (v) => setState(() => _values[f.keyName] = v),
                     )
-                  : f.options.isNotEmpty
-                  ? DropdownButtonFormField<String>(
-                      initialValue: f.options.contains(_values[f.keyName])
-                          ? _values[f.keyName]
-                          : null,
-                      isExpanded: true,
-                      decoration: InputDecoration(labelText: f.label),
-                      items: f.options
-                          .map(
-                            (s) => DropdownMenuItem(
-                              value: s,
-                              child: Text(
-                                f.labels[s] ?? s,
-                                overflow: TextOverflow.ellipsis,
-                              ),
+                  : GablaFormLabel(
+                      label: f.label,
+                      child: f.options.isNotEmpty
+                          ? DropdownButtonFormField<String>(
+                              initialValue:
+                                  f.options.contains(_values[f.keyName])
+                                  ? _values[f.keyName]
+                                  : null,
+                              isExpanded: true,
+                              decoration: const InputDecoration(),
+                              items: f.options
+                                  .map(
+                                    (s) => DropdownMenuItem(
+                                      value: s,
+                                      child: Text(
+                                        f.labels[s] ?? s,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: _busy
+                                  ? null
+                                  : (v) => _values[f.keyName] = v,
+                              validator: (v) => f.required && (v ?? '').isEmpty
+                                  ? 'Choose ${f.label.toLowerCase()}.'
+                                  : null,
+                            )
+                          : TextFormField(
+                              controller: _controllers[f.keyName],
+                              enabled: !_busy,
+                              obscureText: f.type == 'password',
+                              maxLines: f.type == 'long' ? 3 : 1,
+                              keyboardType: f.type == 'number'
+                                  ? const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    )
+                                  : f.type == 'email'
+                                  ? TextInputType.emailAddress
+                                  : TextInputType.text,
+                              decoration: const InputDecoration(),
+                              validator: (v) {
+                                if (f.required && (v ?? '').trim().isEmpty)
+                                  return 'Enter ${f.label.toLowerCase()}.';
+                                if (f.type == 'number' &&
+                                    (v ?? '').isNotEmpty &&
+                                    double.tryParse(v!) == null)
+                                  return 'Enter a valid number.';
+                                if (f.type == 'password' &&
+                                    (v?.length ?? 0) < 8)
+                                  return 'Use at least 8 characters.';
+                                return null;
+                              },
                             ),
-                          )
-                          .toList(),
-                      onChanged: _busy ? null : (v) => _values[f.keyName] = v,
-                      validator: (v) => f.required && (v ?? '').isEmpty
-                          ? 'Choose ${f.label.toLowerCase()}.'
-                          : null,
-                    )
-                  : TextFormField(
-                      controller: _controllers[f.keyName],
-                      enabled: !_busy,
-                      obscureText: f.type == 'password',
-                      maxLines: f.type == 'long' ? 3 : 1,
-                      keyboardType: f.type == 'number'
-                          ? const TextInputType.numberWithOptions(decimal: true)
-                          : f.type == 'email'
-                          ? TextInputType.emailAddress
-                          : TextInputType.text,
-                      decoration: InputDecoration(labelText: f.label),
-                      validator: (v) {
-                        if (f.required && (v ?? '').trim().isEmpty)
-                          return 'Enter ${f.label.toLowerCase()}.';
-                        if (f.type == 'number' &&
-                            (v ?? '').isNotEmpty &&
-                            double.tryParse(v!) == null)
-                          return 'Enter a valid number.';
-                        if (f.type == 'password' && (v?.length ?? 0) < 8)
-                          return 'Use at least 8 characters.';
-                        return null;
-                      },
                     ),
             ),
           if (_error != null)
@@ -144,6 +162,12 @@ class _WorkspaceFormState extends State<WorkspaceForm> {
             ),
           const SizedBox(height: 12),
           FilledButton(
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(48, 48),
+              shape: const RoundedRectangleBorder(
+                borderRadius: gablaFieldRadius,
+              ),
+            ),
             onPressed: _busy
                 ? null
                 : () async {
@@ -187,14 +211,17 @@ class _WorkspaceFormState extends State<WorkspaceForm> {
       ),
     );
     if (widget.inline) return form;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        22,
-        6,
-        22,
-        MediaQuery.viewInsetsOf(context).bottom + 20,
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          22,
+          6,
+          22,
+          MediaQuery.viewInsetsOf(context).bottom + 20,
+        ),
+        child: SingleChildScrollView(child: form),
       ),
-      child: SingleChildScrollView(child: form),
     );
   }
 }

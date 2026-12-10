@@ -47,18 +47,6 @@ class DiscoverStyle {
           elevation: 0,
         ),
       ),
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: const Color(0xFFF4F4F6),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(999),
-          borderSide: BorderSide.none,
-        ),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 20,
-          vertical: 16,
-        ),
-      ),
       cardTheme: CardThemeData(
         elevation: 0,
         color: Colors.white,

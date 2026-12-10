@@ -170,6 +170,8 @@ class _SearchField extends StatelessWidget {
             decoration: const InputDecoration(
               isDense: true,
               border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
               hintText: 'Search videos',
               hintStyle: TextStyle(color: Colors.white54),
             ),

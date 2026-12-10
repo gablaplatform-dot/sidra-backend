@@ -71,19 +71,6 @@ class CinematicStyle {
           padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 16),
         ),
       ),
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: const Color(0x14FFFFFF),
-        hintStyle: const TextStyle(color: Color(0x99EDE7DA)),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(999),
-          borderSide: const BorderSide(color: Color(0x1FFFFFFF)),
-        ),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 20,
-          vertical: 16,
-        ),
-      ),
       cardTheme: CardThemeData(
         elevation: 0,
         color: const Color(0x14FFFFFF),

@@ -14,7 +14,9 @@ import '../../auth/application/session_controller.dart';
 import '../../settings/application/theme_controller.dart';
 import '../application/ride_flow_controller.dart';
 import '../application/ride_providers.dart';
+import '../domain/nearby_driver.dart';
 import '../domain/ride_location.dart';
+import '../domain/ride_trip.dart';
 
 class RideScreen extends ConsumerStatefulWidget {
   const RideScreen({super.key});
@@ -23,15 +25,8 @@ class RideScreen extends ConsumerStatefulWidget {
 }
 
 class _RideScreenState extends ConsumerState<RideScreen> {
-  final _phone = TextEditingController();
-  String _payment = 'cash';
   bool _locating = false;
   double _sheetExtent = .48;
-  @override
-  void dispose() {
-    _phone.dispose();
-    super.dispose();
-  }
 
   RideFlowController get flow => ref.read(rideFlowControllerProvider.notifier);
   Future<void> _place(bool pickup) async {
@@ -106,11 +101,12 @@ class _RideScreenState extends ConsumerState<RideScreen> {
         'Review the match before confirming your journey.',
       ),
       RideStage.live => (
-        rideStatusLabel(s.trip?.status ?? 'searching'),
+        s.trip != null ? rideStatusLabel(s.trip!) : 'Finding your ride',
         'Your journey, with every update in one place.',
       ),
     };
     final c = Theme.of(context).colorScheme;
+    final action = _primaryAction(s);
     return Scaffold(
       extendBodyBehindAppBar: true,
       resizeToAvoidBottomInset: true,
@@ -123,13 +119,26 @@ class _RideScreenState extends ConsumerState<RideScreen> {
             color: c.surface,
             shape: const CircleBorder(),
             child: BackButton(
-              onPressed: () {
-                if (context.canPop()) {
-                  context.pop();
-                } else {
-                  context.go('/home');
-                }
-              },
+              onPressed: s.loading
+                  ? null
+                  : () {
+                      switch (s.stage) {
+                        case RideStage.choosing:
+                          flow.editRoute();
+                          break;
+                        case RideStage.confirming:
+                          flow.backToChoosing();
+                          break;
+                        case RideStage.setup:
+                        case RideStage.live:
+                          if (context.canPop()) {
+                            context.pop();
+                          } else {
+                            context.go('/home');
+                          }
+                          break;
+                      }
+                    },
             ),
           ),
         ),
@@ -143,6 +152,15 @@ class _RideScreenState extends ConsumerState<RideScreen> {
         ),
         actions: [
           const MapModeButton(compact: true),
+          const SizedBox(width: 8),
+          CircleAvatar(
+            backgroundColor: c.surface,
+            child: IconButton(
+              tooltip: 'Profile',
+              onPressed: () => context.push('/ride/profile'),
+              icon: const Icon(Icons.person_outline_rounded),
+            ),
+          ),
           const SizedBox(width: 8),
           CircleAvatar(
             backgroundColor: c.surface,
@@ -170,6 +188,19 @@ class _RideScreenState extends ConsumerState<RideScreen> {
                         lng: driver.lng!,
                         address: driver.name ?? 'Your driver',
                       )
+                    : null,
+                nearbyDrivers: s.stage == RideStage.choosing
+                    ? s.nearbyDrivers
+                    : const [],
+                onNearbyDriverTap: s.stage == RideStage.choosing && !s.loading
+                    ? (driverId) {
+                        for (final d in s.nearbyDrivers) {
+                          if (d.id == driverId) {
+                            _requestWithDriver(d);
+                            break;
+                          }
+                        }
+                      }
                     : null,
                 onTap: s.stage == RideStage.setup
                     ? (point) async {
@@ -234,59 +265,84 @@ class _RideScreenState extends ConsumerState<RideScreen> {
                     }),
                   ),
                   clipBehavior: Clip.antiAlias,
-                  child: ListView(
-                    controller: controller,
-                    padding: EdgeInsets.fromLTRB(
-                      22,
-                      10,
-                      22,
-                      MediaQuery.paddingOf(context).bottom + 24,
-                    ),
+                  child: Column(
                     children: [
-                      Center(
-                        child: Container(
-                          width: 44,
-                          height: 4,
-                          margin: const EdgeInsets.only(bottom: 18),
-                          decoration: BoxDecoration(
-                            color: c.outlineVariant,
-                            borderRadius: BorderRadius.circular(3),
+                      Expanded(
+                        child: ListView(
+                          controller: controller,
+                          padding: const EdgeInsets.fromLTRB(22, 10, 22, 20),
+                          children: [
+                            Center(
+                              child: Container(
+                                width: 44,
+                                height: 4,
+                                margin: const EdgeInsets.only(bottom: 18),
+                                decoration: BoxDecoration(
+                                  color: c.outlineVariant,
+                                  borderRadius: BorderRadius.circular(3),
+                                ),
+                              ),
+                            ),
+                            Text(
+                              titles.$1.replaceAll('\n', ' '),
+                              style: AppTypography.of(context).display(
+                                size: style == AppThemeStyle.editorial
+                                    ? 30
+                                    : 26,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              titles.$2,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: c.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            _progress(s.stage),
+                            const SizedBox(height: 20),
+                            MobilityStageSwitcher(
+                              style: style,
+                              stageKey: s.stage.name,
+                              child: switch (s.stage) {
+                                RideStage.setup => _setup(s),
+                                RideStage.choosing => _choosing(s, style),
+                                RideStage.confirming => _confirm(s),
+                                RideStage.live => _live(s),
+                              },
+                            ),
+                            if (s.error != null)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 12),
+                                child: Text(
+                                  s.error!,
+                                  style: TextStyle(color: c.error),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      if (action != null)
+                        Container(
+                          padding: EdgeInsets.fromLTRB(
+                            22,
+                            14,
+                            22,
+                            MediaQuery.paddingOf(context).bottom + 18,
                           ),
-                        ),
-                      ),
-                      Text(
-                        titles.$1.replaceAll('\n', ' '),
-                        style: AppTypography.of(context).display(
-                          size: style == AppThemeStyle.editorial ? 30 : 26,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        titles.$2,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: c.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      _progress(s.stage),
-                      const SizedBox(height: 20),
-                      MobilityStageSwitcher(
-                        style: style,
-                        stageKey: s.stage.name,
-                        child: switch (s.stage) {
-                          RideStage.setup => _setup(s),
-                          RideStage.choosing => _choosing(s, style),
-                          RideStage.confirming => _confirm(s),
-                          RideStage.live => _live(s),
-                        },
-                      ),
-                      if (s.error != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 12),
-                          child: Text(
-                            s.error!,
-                            style: TextStyle(color: c.error),
+                          decoration: BoxDecoration(
+                            color: c.surface,
+                            border: Border(
+                              top: BorderSide(
+                                color: c.outlineVariant.withValues(alpha: .5),
+                              ),
+                            ),
+                          ),
+                          child: _button(
+                            action.label,
+                            action.onPressed,
+                            loading: action.loading,
                           ),
                         ),
                     ],
@@ -355,14 +411,6 @@ class _RideScreenState extends ConsumerState<RideScreen> {
         icon: Icons.location_on_outlined,
         onTap: () => _place(false),
       ),
-      const SizedBox(height: 20),
-      _button(
-        'See fares',
-        s.loading || s.pickup == null || s.dropoff == null
-            ? null
-            : flow.fetchEstimates,
-        loading: s.loading,
-      ),
       const SizedBox(height: 12),
       const Text(
         'Choose exact locations with search or a satellite map pin.',
@@ -371,6 +419,35 @@ class _RideScreenState extends ConsumerState<RideScreen> {
       ),
     ],
   );
+
+  /// The one primary call-to-action for the current stage, pinned as a
+  /// sticky footer below the scrollable sheet content (instead of sitting at
+  /// the end of a long scrollable list) so it is always clearly visible.
+  ({String label, VoidCallback? onPressed, bool loading})? _primaryAction(
+    RideFlowState s,
+  ) => switch (s.stage) {
+    RideStage.setup => (
+      label: 'See fares',
+      onPressed: s.loading || s.pickup == null || s.dropoff == null
+          ? null
+          : flow.fetchEstimates,
+      loading: s.loading,
+    ),
+    RideStage.choosing => (
+      label: 'Request car',
+      onPressed: _requestRideAction(s),
+      loading: s.loading,
+    ),
+    RideStage.confirming => (
+      label: 'Confirm ride',
+      onPressed: s.loading ? null : flow.confirm,
+      loading: s.loading,
+    ),
+    RideStage.live => s.trip != null && s.trip!.isTerminal
+        ? (label: 'Book another ride', onPressed: flow.reset, loading: false)
+        : null,
+  };
+
   Widget _choosing(RideFlowState s, AppThemeStyle style) {
     final options = [
       for (final t in rideVehicleTypes)
@@ -410,70 +487,114 @@ class _RideScreenState extends ConsumerState<RideScreen> {
           )
         else
           ...options,
-        const SizedBox(height: 20),
-        Text('Pay your way', style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          children: [
-            for (final p in ['cash', 'mobile_money'])
-              ChoiceChip(
-                avatar: Icon(
-                  p == 'cash' ? Icons.payments_outlined : Icons.phone_android,
-                  size: 16,
-                ),
-                label: Text(p == 'cash' ? 'Cash' : 'Mobile money'),
-                selected: _payment == p,
-                onSelected: (_) {
-                  HapticFeedback.selectionClick();
-                  setState(() => _payment = p);
-                },
-              ),
-          ],
+        const SizedBox(height: 24),
+        Text(
+          'Drivers near you',
+          style: Theme.of(context).textTheme.titleMedium,
         ),
-        if (_payment == 'mobile_money')
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: TextField(
-              controller: _phone,
-              keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(
-                labelText: 'Mobile money number',
-                hintText: '07XXXXXXXX',
+        const SizedBox(height: 4),
+        Text(
+          'Tap a driver to request them directly.',
+          style: TextStyle(
+            fontSize: 12,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (s.nearbyDriversLoading)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 16),
+            child: Center(
+              child: SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(strokeWidth: 2),
               ),
             ),
-          ),
-        const SizedBox(height: 20),
-        _button(
-          'Request car',
-          s.loading
-              ? null
-              : () {
-                  if (!ref.read(isSignedInProvider)) {
-                    context.push('/login?next=%2Fride');
-                    return;
-                  }
-                  if (_payment == 'mobile_money' &&
-                      _phone.text.replaceAll(RegExp(r'\D'), '').length < 9) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Enter a valid mobile money number.'),
-                      ),
-                    );
-                    return;
-                  }
-                  flow.requestRide(
-                    paymentMethod: _payment,
-                    phone: _payment == 'mobile_money'
-                        ? _phone.text.trim()
-                        : null,
-                  );
-                },
-          loading: s.loading,
-        ),
+          )
+        else if (s.nearbyDrivers.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Text(
+              'No drivers nearby right now. Tap "Request car" below and we\'ll keep looking.',
+              style: TextStyle(
+                fontSize: 12,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          )
+        else
+          for (final d in s.nearbyDrivers) _nearbyDriverTile(s, d),
       ],
     );
   }
+
+  Widget _nearbyDriverTile(RideFlowState s, NearbyDriver d) {
+    final c = Theme.of(context).colorScheme;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      elevation: 0,
+      color: c.surfaceContainerHighest,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: ListTile(
+        onTap: s.loading ? null : () => _requestWithDriver(d),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+        leading: CircleAvatar(
+          radius: 22,
+          backgroundColor: c.primaryContainer,
+          foregroundImage: d.avatarUrl != null
+              ? NetworkImage(d.avatarUrl!)
+              : null,
+          child: d.avatarUrl == null
+              ? const Icon(Icons.person_outline)
+              : null,
+        ),
+        title: Text(
+          d.name ?? 'Driver',
+          style: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+        subtitle: Text(
+          [
+            if (d.vehicleModel != null) d.vehicleModel!,
+            if (d.licensePlate != null) d.licensePlate!,
+          ].join('  ·  '),
+        ),
+        trailing: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            if (d.ratingAvg != null)
+              Text('★ ${d.ratingAvg!.toStringAsFixed(1)}'),
+            if (d.distanceKm != null)
+              Text(
+                '${d.distanceKm!.toStringAsFixed(1)} km',
+                style: TextStyle(fontSize: 11, color: c.onSurfaceVariant),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _requestWithDriver(NearbyDriver d) {
+    if (!ref.read(isSignedInProvider)) {
+      context.push('/login?next=%2Fride');
+      return;
+    }
+    flow.requestRide(paymentMethod: 'cash', preferredDriverId: d.id);
+  }
+
+  VoidCallback? _requestRideAction(RideFlowState s) => s.loading
+      ? null
+      : () {
+          if (!ref.read(isSignedInProvider)) {
+            context.push('/login?next=%2Fride');
+            return;
+          }
+          flow.requestRide(paymentMethod: 'cash');
+        };
 
   Widget _vehicle(RideFlowState s, String t, AppThemeStyle style) {
     final selected = s.vehicleType == t,
@@ -515,6 +636,7 @@ class _RideScreenState extends ConsumerState<RideScreen> {
           [
             if (e.distanceKm != null) '${e.distanceKm!.toStringAsFixed(1)} km',
             if (e.durationMin != null) '${e.durationMin} min journey',
+            '4 seats',
           ].join(' · '),
           style: TextStyle(fontSize: 11, color: c.onSurfaceVariant),
         ),
@@ -562,25 +684,69 @@ class _RideScreenState extends ConsumerState<RideScreen> {
     children: [
       _driver(s),
       const SizedBox(height: 18),
+      _tripStats(s),
+      const SizedBox(height: 18),
       Text('Estimated fare', style: Theme.of(context).textTheme.labelLarge),
       const SizedBox(height: 4),
       Text(
         formatUgx(s.trip?.estimatedFare),
         style: Theme.of(context).textTheme.headlineMedium,
       ),
-      const SizedBox(height: 24),
-      _button(
-        'Confirm ride',
-        s.loading ? null : flow.confirm,
-        loading: s.loading,
-      ),
-      const SizedBox(height: 8),
+      const SizedBox(height: 16),
       TextButton(
         onPressed: s.loading ? null : _cancel,
         child: const Text('Cancel request'),
       ),
     ],
   );
+
+  Widget _tripStats(RideFlowState s) {
+    final trip = s.trip;
+    final c = Theme.of(context).colorScheme;
+    Widget stat(IconData icon, String value, String label) => Expanded(
+      child: Column(
+        children: [
+          Icon(icon, size: 18, color: c.primary),
+          const SizedBox(height: 6),
+          Text(
+            value,
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+          ),
+          Text(label, style: TextStyle(fontSize: 10, color: c.onSurfaceVariant)),
+        ],
+      ),
+    );
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      decoration: BoxDecoration(
+        color: c.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        children: [
+          stat(
+            Icons.route_outlined,
+            trip?.estimatedDistanceKm != null
+                ? '${trip!.estimatedDistanceKm!.toStringAsFixed(1)} km'
+                : '—',
+            'Distance',
+          ),
+          stat(
+            Icons.schedule_outlined,
+            trip?.estimatedDurationMin != null
+                ? '${trip!.estimatedDurationMin} min'
+                : '—',
+            'Time',
+          ),
+          stat(
+            Icons.sell_outlined,
+            formatUgx(trip?.estimatedFare),
+            'Price',
+          ),
+        ],
+      ),
+    );
+  }
   Widget _driver(RideFlowState s) {
     final d = s.trip?.driver;
     return Column(
@@ -591,7 +757,12 @@ class _RideScreenState extends ConsumerState<RideScreen> {
             CircleAvatar(
               radius: 27,
               backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-              child: const Icon(Icons.person_outline, size: 30),
+              foregroundImage: d?.avatarUrl != null
+                  ? NetworkImage(d!.avatarUrl!)
+                  : null,
+              child: d?.avatarUrl == null
+                  ? const Icon(Icons.person_outline, size: 30)
+                  : null,
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -605,11 +776,16 @@ class _RideScreenState extends ConsumerState<RideScreen> {
                       fontSize: 18,
                     ),
                   ),
-                  if (d?.ratingAvg != null)
-                    Text(
-                      '★ ${d!.ratingAvg!.toStringAsFixed(1)}',
-                      style: const TextStyle(fontSize: 12),
-                    ),
+                  Text(
+                    [
+                      if (d?.ratingAvg != null)
+                        '★ ${d!.ratingAvg!.toStringAsFixed(1)}',
+                      '4 seats',
+                      if (d?.completedTripsCount != null)
+                        '${d!.completedTripsCount} trips',
+                    ].join('  ·  '),
+                    style: const TextStyle(fontSize: 12),
+                  ),
                   if (d?.vehicleModel != null)
                     Text(
                       d!.vehicleModel!,
@@ -672,7 +848,7 @@ class _RideScreenState extends ConsumerState<RideScreen> {
         ),
         const SizedBox(height: 12),
         Text(
-          rideStatusLabel(trip.status),
+          rideStatusLabel(trip),
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.titleLarge,
         ),
@@ -701,11 +877,6 @@ class _RideScreenState extends ConsumerState<RideScreen> {
               child: const Text('Cancel ride'),
             ),
           ),
-        if (trip.isTerminal)
-          Padding(
-            padding: const EdgeInsets.only(top: 20),
-            child: _button('Book another ride', flow.reset),
-          ),
       ],
     );
   }
@@ -713,10 +884,18 @@ class _RideScreenState extends ConsumerState<RideScreen> {
   Widget _button(String text, VoidCallback? tap, {bool loading = false}) =>
       SizedBox(
         width: double.infinity,
+        height: 54,
         child: FilledButton(
           onPressed: tap,
           style: FilledButton.styleFrom(
-            padding: const EdgeInsets.symmetric(vertical: 17),
+            elevation: 2,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+            textStyle: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+            ),
           ),
           child: loading
               ? const SizedBox(
@@ -736,13 +915,15 @@ class _RideScreenState extends ConsumerState<RideScreen> {
       );
 }
 
-String rideStatusLabel(String status) => switch (status) {
+String rideStatusLabel(RideTrip trip) => switch (trip.status) {
   'searching' => 'Finding your ride',
-  'matched' => 'Your driver is on the way',
+  'matched' => trip.isAwaitingDriverAcceptance
+      ? 'Confirming your driver…'
+      : 'Your driver is on the way',
   'arrived' => 'Your driver has arrived',
   'in_progress' => 'On your way',
   'completed' => 'You have arrived',
   'no_drivers_found' => 'No drivers available',
   'cancelled_by_rider' || 'cancelled_by_driver' => 'Ride cancelled',
-  _ => status.replaceAll('_', ' '),
+  _ => trip.status.replaceAll('_', ' '),
 };

@@ -1,4 +1,5 @@
 import 'font_group.dart';
+import 'form_style.dart';
 import 'package:flutter/material.dart';
 
 import 'app_theme_style.dart';
@@ -114,9 +115,7 @@ class AppTheme {
       cardTheme: base.cardTheme.copyWith(
         color: Color.lerp(surface, colors[0], .035),
       ),
-      inputDecorationTheme: base.inputDecorationTheme.copyWith(
-        fillColor: scheme.surfaceContainerHighest,
-      ),
+      inputDecorationTheme: gablaFormInputs(themedScheme, text),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: scheme.primary,
