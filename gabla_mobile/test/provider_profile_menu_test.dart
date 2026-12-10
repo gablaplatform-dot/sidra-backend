@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -87,12 +89,14 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(320, 740));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final dataLoads = <String>[];
+      final identity = Completer<void>();
       final container = ProviderContainer(
         overrides: [
           sessionControllerProvider.overrideWith(_ProviderSession.new),
           apiClientProvider.overrideWithValue(_FixtureApi()),
           workspaceDataProvider.overrideWith((ref, path) async {
             dataLoads.add(path);
+            if (path == '/providers/me') await identity.future;
             return <String, dynamic>{
               'id': 'business',
               'businessName': 'Fixture business',
@@ -121,6 +125,11 @@ void main() {
           ),
         ),
       );
+      await tester.pumpAndSettle();
+      expect(find.text('My Products'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.text('Fixture business'), findsNothing);
+      identity.complete();
       await tester.pumpAndSettle();
       expect(find.text('Fixture business'), findsOneWidget);
       expect(find.byType(WorkspaceScreen), findsNothing);
@@ -170,6 +179,8 @@ void main() {
       await tester.scrollUntilVisible(find.text('Account details'), 220);
       expect(find.text('Account details'), findsOneWidget);
       expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(minutes: 2));
     },
   );
 }

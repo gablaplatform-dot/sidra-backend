@@ -19,7 +19,7 @@ class ThemePreferences {
 
   static const defaults = ThemePreferences(
     style: AppThemeStyle.gabla,
-    mode: ThemeMode.system,
+    mode: ThemeMode.light,
   );
 
   final AppThemeStyle style;

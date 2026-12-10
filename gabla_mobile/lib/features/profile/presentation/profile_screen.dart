@@ -249,38 +249,40 @@ class _ProviderProfileState extends ConsumerState<_ProviderProfile> {
     final provider = ref.watch(workspaceDataProvider(_endpoint));
     return Scaffold(
       appBar: const CommerceAppBar(title: 'Business profile'),
-      body: AsyncValueView(
-        value: provider,
-        onRetry: () => ref.invalidate(workspaceDataProvider(_endpoint)),
-        data: (context, data) => Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 760),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
-              children: [
-                _identity(Map<String, dynamic>.from(data as Map)),
-                const SizedBox(height: 16),
-                for (var i = 0; i < _menu.length; i += 2)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: IntrinsicHeight(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Expanded(child: _menuTile(i)),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: i + 1 < _menu.length
-                                ? _menuTile(i + 1)
-                                : const SizedBox.shrink(),
-                          ),
-                        ],
-                      ),
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
+            children: [
+              AsyncValueView(
+                value: provider,
+                onRetry: () => ref.invalidate(workspaceDataProvider(_endpoint)),
+                loading: const PageLoadingPlaceholder(rows: 1, rowHeight: 200),
+                data: (context, data) =>
+                    _identity(Map<String, dynamic>.from(data as Map)),
+              ),
+              const SizedBox(height: 16),
+              for (var i = 0; i < _menu.length; i += 2)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(child: _menuTile(i)),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: i + 1 < _menu.length
+                              ? _menuTile(i + 1)
+                              : const SizedBox.shrink(),
+                        ),
+                      ],
                     ),
                   ),
-              ],
-            ),
+                ),
+            ],
           ),
         ),
       ),

@@ -1,3 +1,4 @@
+import '../../../core/widgets/async_value_view.dart';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -400,7 +401,7 @@ class _OrderPdfScreenState extends ConsumerState<OrderPdfScreen> {
             onAction: () => setState(_load),
           );
         if (!snapshot.hasData)
-          return const Center(child: CircularProgressIndicator());
+          return const PageLoadingPlaceholder();
         return PdfViewer.data(
           snapshot.data!,
           sourceName: '${widget.document['id']}.pdf',

@@ -1071,7 +1071,7 @@ class _WorkspacePdfScreenState extends ConsumerState<WorkspacePdfScreen> {
             )
           : s.hasData
           ? PdfViewer.data(s.data!, sourceName: '${widget.title}.pdf')
-          : const Center(child: CircularProgressIndicator()),
+          : const PageLoadingPlaceholder(),
     ),
   );
 }

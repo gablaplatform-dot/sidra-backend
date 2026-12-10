@@ -1,3 +1,4 @@
+import '../../../core/widgets/async_value_view.dart';
 import '../../../core/location/map_mode.dart';
 import '../../../core/location/google_place_picker.dart';
 import 'nearby_search_chrome.dart';
@@ -322,7 +323,7 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen> {
 
   Widget _emptyContent(NearbyState state) {
     if (state.result.isLoading) {
-      return const Center(child: CircularProgressIndicator());
+      return const PageLoadingPlaceholder();
     }
     if (state.result.hasError) {
       final error = state.result.error;

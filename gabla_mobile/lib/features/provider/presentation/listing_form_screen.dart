@@ -81,12 +81,16 @@ final listingFormDataProvider =
 
 final rentalListingFormDataProvider = FutureProvider.autoDispose
     .family<Map<String, dynamic>, String?>((ref, id) async {
-      final api = ref.watch(apiClientProvider);
-      final category = await ref.watch(providerRentalCategoryProvider.future);
-      final provider = await api.get<Map<String, dynamic>>('/providers/me');
-      final rentals = id == null
-          ? const <Map<String, dynamic>>[]
-          : await ref.watch(providerRentalsProvider.future);
+      final categoryRequest = ref.watch(providerRentalCategoryProvider.future);
+      final providerRequest = ref.watch(
+        workspaceDataProvider('/providers/me').future,
+      );
+      final rentalsRequest = id == null
+          ? null
+          : ref.watch(providerRentalsProvider.future);
+      final category = await categoryRequest;
+      final provider = await providerRequest;
+      final rentals = await rentalsRequest ?? const <Map<String, dynamic>>[];
       return {
         'products': const [],
         'services': [if (category != null) category],
@@ -289,6 +293,18 @@ class _ListingFormScreenState extends ConsumerState<ListingFormScreen> {
       body: AsyncValueView(
         value: ref.watch(dataProvider),
         onRetry: () => ref.invalidate(dataProvider),
+        loading: widget.rentalOnly
+            ? FormWizard(
+                step: 0,
+                totalSteps: _rentalSteps.length,
+                title: _rentalSteps.first.$1,
+                description: _rentalSteps.first.$2,
+                children: const [PageLoadingPlaceholder(rows: 3)],
+                actionLabel: 'Next',
+                busy: true,
+                onNext: () {},
+              )
+            : null,
         data: (context, data) {
           final rentalCategory = widget.rentalOnly
               ? workspaceItems(data['services']).firstOrNull
@@ -353,10 +369,15 @@ class _ListingFormScreenState extends ConsumerState<ListingFormScreen> {
               data[_kind == 'service' ? 'services' : 'products'] as List;
           final categories = _flatten(tree),
               node = findShopNode(tree, _category);
-          final fields =
+          final categoryFields =
               (node?['effectiveListingFields'] ?? node?['listingFields'] ?? [])
                   as List;
           final isRenting = node?['name'] == _rentingCategoryName;
+          final fields = isRenting
+              ? {
+                  for (final field in categoryFields) field['key']: field,
+                }.values.toList()
+              : categoryFields;
           final collections = _flatten(data['collections'] as List);
           Widget section({required Widget child}) =>
               isRenting ? child : CommercePanel(child: child);
@@ -663,7 +684,14 @@ class _ListingFormScreenState extends ConsumerState<ListingFormScreen> {
                     padding: const EdgeInsets.only(bottom: 14),
                     child: CustomFieldInput(
                       key: ValueKey('$_category-${raw['key']}'),
-                      field: Map<String, dynamic>.from(raw),
+                      field: {
+                        ...Map<String, dynamic>.from(raw),
+                        if (isRenting && raw['key'] == 'bedrooms')
+                          'label': 'Number of bedrooms',
+                        if (isRenting && raw['key'] == 'bathrooms')
+                          'label': 'Number of bathrooms',
+                      },
+                      separateLabel: isRenting,
                       value: _answers[raw['key']],
                       hintText: isRenting
                           ? const {

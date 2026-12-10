@@ -1,3 +1,4 @@
+import '../../../core/widgets/async_value_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -830,7 +831,7 @@ class _RideScreenState extends ConsumerState<RideScreen> {
 
   Widget _live(RideFlowState s) {
     final trip = s.trip;
-    if (trip == null) return const Center(child: CircularProgressIndicator());
+    if (trip == null) return const PageLoadingPlaceholder();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

@@ -46,9 +46,7 @@ ThemeData communityTheme(ThemeData base, AppThemeStyle style) {
       selectedColor: c.primaryContainer,
       secondarySelectedColor: c.primaryContainer,
       side: BorderSide.none,
-      labelStyle: base.textTheme.labelMedium?.copyWith(
-        fontWeight: FontWeight.w600,
-      ),
+      labelStyle: base.chipTheme.labelStyle?.copyWith(fontWeight: FontWeight.w600),
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
     ),
     dropdownMenuTheme: DropdownMenuThemeData(

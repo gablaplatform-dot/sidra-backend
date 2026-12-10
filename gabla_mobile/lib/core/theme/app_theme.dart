@@ -37,10 +37,15 @@ class AppTheme {
     final surface = dark
         ? Color.lerp(colors[2], Colors.black, .88)!
         : colors[2];
-    Color ink(Color c) =>
-        ThemeData.estimateBrightnessForColor(c) == Brightness.dark
-        ? Colors.white
-        : const Color(0xFF14191F);
+    Color ink(Color background) {
+      const darkInk = Color(0xFF14191F);
+      final luminance = background.computeLuminance();
+      if ((luminance + .05) / (darkInk.computeLuminance() + .05) >= 4.5) {
+        return darkInk;
+      }
+      return 1.05 / (luminance + .05) >= 4.5 ? Colors.white : Colors.black;
+    }
+
     final scheme = ColorScheme.fromSeed(
       seedColor: colors[0],
       brightness: ThemeData.estimateBrightnessForColor(surface),
@@ -133,14 +138,14 @@ class AppTheme {
         style == AppThemeStyle.editorial ? 4 : 999,
       ),
     );
-    final chipLabel = WidgetStateTextStyle.resolveWith(
-      (states) => (text.labelLarge ?? const TextStyle()).copyWith(
-        color: states.contains(WidgetState.disabled)
-            ? scheme.onSurface.withValues(alpha: .38)
-            : states.contains(WidgetState.selected)
+    final chipLabel = text.labelLarge?.copyWith(
+      color: WidgetStateColor.resolveWith((states) {
+        if (states.contains(WidgetState.disabled))
+          return scheme.onSurfaceVariant;
+        return states.contains(WidgetState.selected)
             ? themedScheme.onPrimaryContainer
-            : scheme.onSurface,
-      ),
+            : scheme.onSurface;
+      }),
     );
     final buttonLabel = text.labelLarge?.copyWith(fontWeight: FontWeight.w700);
     return base.copyWith(
@@ -198,7 +203,9 @@ class AppTheme {
         selectedColor: selected,
         secondarySelectedColor: selected,
         labelStyle: chipLabel,
-        secondaryLabelStyle: chipLabel,
+        secondaryLabelStyle: text.labelLarge?.copyWith(
+          color: themedScheme.onPrimaryContainer,
+        ),
         checkmarkColor: themedScheme.onPrimaryContainer,
         side: BorderSide.none,
         shape: chipShape,

@@ -1,3 +1,4 @@
+import '../../../core/widgets/async_value_view.dart';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -111,9 +112,7 @@ class _SavedLocationsScreenState extends ConsumerState<SavedLocationsScreen> {
         child: const Icon(Icons.add_rounded),
       ),
       body: _loading
-          ? const Center(
-              child: CircularProgressIndicator(color: RideBookingTheme.accent),
-            )
+          ? const PageLoadingPlaceholder(color: RideBookingTheme.surfaceRaised)
           : _places.isEmpty
           ? const Center(
               child: Text(

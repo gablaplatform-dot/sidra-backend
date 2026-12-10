@@ -26,6 +26,9 @@ Future<void> openRental(WidgetTester tester, {required bool editing}) async {
                     'required': true,
                     'options': ['House', 'Apartment'],
                   },
+                  {'key': 'bedrooms', 'label': 'Bedrooms', 'type': 'number'},
+                  {'key': 'bedrooms', 'label': 'Bedrooms', 'type': 'number'},
+                  {'key': 'bathrooms', 'label': 'Bathrooms', 'type': 'number'},
                   {
                     'key': 'deposit',
                     'label': 'Security deposit',
@@ -78,6 +81,8 @@ void main() {
       expect(find.text('Listing name'), findsNothing);
       expect(find.text('Category / subcategory'), findsNothing);
       expect(find.text('Description'), findsNothing);
+      expect(find.text('Number of bedrooms'), findsOneWidget);
+      expect(find.text('Number of bathrooms'), findsOneWidget);
       final property = find.widgetWithText(ChoiceChip, 'Apartment');
       await tester.ensureVisible(property);
       await tester.tap(property);
@@ -111,7 +116,7 @@ void main() {
       }
       expect(find.text('Save listing'), findsOneWidget);
       expect(find.text('Monthly rent (UGX)'), findsOneWidget);
-      final deposit = find.widgetWithText(TextFormField, 'Security deposit');
+      final deposit = find.text('Security deposit');
       await tester.ensureVisible(deposit);
       expect(find.text('200000'), findsOneWidget);
       expect(tester.takeException(), isNull);

@@ -1,3 +1,4 @@
+import '../../../core/widgets/async_value_view.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -179,7 +180,7 @@ class _EventTicketListScreenState extends ConsumerState<EventTicketListScreen> {
       body: ref
           .watch(provider)
           .when(
-            loading: () => const Center(child: CircularProgressIndicator()),
+            loading: () => const PageLoadingPlaceholder(),
             error: (error, _) => Center(
               child: TextButton(
                 onPressed: () => ref.invalidate(provider),
@@ -433,7 +434,7 @@ class _EventDoorScreenState extends ConsumerState<EventDoorScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Door check-in')),
       body: event.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const PageLoadingPlaceholder(),
         error: (error, _) => Center(child: Text('$error')),
         data: (post) => ListView(
           padding: const EdgeInsets.all(20),

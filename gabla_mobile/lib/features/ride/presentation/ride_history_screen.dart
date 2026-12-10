@@ -1,3 +1,4 @@
+import '../../../core/widgets/async_value_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -56,10 +57,8 @@ class _RideHistoryScreenState extends ConsumerState<RideHistoryScreen> {
         child: FutureBuilder<List<RideTrip>>(
           future: _future,
           builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Center(
-                child: CircularProgressIndicator(color: RideBookingTheme.accent),
-              );
+            if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
+              return const PageLoadingPlaceholder(color: RideBookingTheme.surfaceRaised);
             }
             if (snapshot.hasError) {
               return ListView(

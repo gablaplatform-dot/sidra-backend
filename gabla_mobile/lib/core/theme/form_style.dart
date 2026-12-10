@@ -128,10 +128,11 @@ class GablaFormSurface extends StatelessWidget {
           secondarySelectedColor: accent,
           side: BorderSide.none,
           checkmarkColor: onAccent,
-          labelStyle: WidgetStateTextStyle.resolveWith(
-            (states) => (text.labelLarge ?? const TextStyle()).copyWith(
-              color: states.contains(WidgetState.selected) ? onAccent : ink,
-            ),
+          labelStyle: text.labelLarge?.copyWith(
+            color: WidgetStateColor.resolveWith((states) {
+              if (states.contains(WidgetState.disabled)) return muted;
+              return states.contains(WidgetState.selected) ? onAccent : ink;
+            }),
           ),
           secondaryLabelStyle: text.labelLarge?.copyWith(color: onAccent),
           shape: const StadiumBorder(),

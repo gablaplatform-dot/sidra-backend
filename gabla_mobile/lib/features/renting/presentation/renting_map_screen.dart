@@ -1,3 +1,4 @@
+import '../../../core/widgets/async_value_view.dart';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -470,7 +471,7 @@ class _ExpandedSheetContent extends StatelessWidget {
         if (state.loading && state.items.isEmpty)
           const Padding(
             padding: EdgeInsets.all(24),
-            child: Center(child: CircularProgressIndicator(color: RentingColors.accent)),
+            child: PageLoadingPlaceholder(rows: 2),
           )
         else if (state.items.isEmpty)
           const Padding(

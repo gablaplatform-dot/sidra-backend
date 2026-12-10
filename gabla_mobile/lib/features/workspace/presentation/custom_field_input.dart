@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/form_style.dart';
+
 class CustomFieldInput extends StatelessWidget {
   const CustomFieldInput({
     super.key,
@@ -8,12 +10,14 @@ class CustomFieldInput extends StatelessWidget {
     required this.onChanged,
     this.showOptionsAsChips = false,
     this.hintText,
+    this.separateLabel = false,
   });
   final Map<String, dynamic> field;
   final dynamic value;
   final ValueChanged<dynamic> onChanged;
   final bool showOptionsAsChips;
   final String? hintText;
+  final bool separateLabel;
   @override
   Widget build(BuildContext context) {
     final label = '${field['label'] ?? field['key']}',
@@ -114,14 +118,15 @@ class CustomFieldInput extends StatelessWidget {
         validator: (v) =>
             required && (v ?? '').isEmpty ? 'Choose $label.' : null,
       );
-    return TextFormField(
+    final visibleLabel = '$label${required ? ' *' : ''}';
+    final input = TextFormField(
       initialValue: value?.toString() ?? '',
       maxLines: type == 'textarea' ? 3 : 1,
       keyboardType: type == 'number'
           ? const TextInputType.numberWithOptions(decimal: true)
           : TextInputType.text,
       decoration: InputDecoration(
-        labelText: '$label${required ? ' *' : ''}',
+        labelText: separateLabel ? null : visibleLabel,
         hintText: hintText,
       ),
       onChanged: (v) => onChanged(type == 'number' ? num.tryParse(v) : v),
@@ -131,5 +136,8 @@ class CustomFieldInput extends StatelessWidget {
           ? 'Enter a valid number.'
           : null,
     );
+    return separateLabel
+        ? GablaFormLabel(label: visibleLabel, child: input)
+        : input;
   }
 }

@@ -1,3 +1,4 @@
+import '../../../core/widgets/async_value_view.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -67,7 +68,7 @@ class _VideoFeedScreenState extends ConsumerState<VideoFeedScreen> {
       body: Stack(
         children: [
           if (state.isLoading)
-            const Center(child: CircularProgressIndicator(color: Colors.white))
+            const PageLoadingPlaceholder(color: Colors.white12)
           else if (state.error != null)
             _ErrorState(
               message: state.error!,

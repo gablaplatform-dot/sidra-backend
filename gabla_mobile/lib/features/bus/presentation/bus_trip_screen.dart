@@ -59,7 +59,7 @@ class _BusTripScreenState extends ConsumerState<BusTripScreen> {
           ),
         ],
         child: checkout.restoring
-            ? const Center(child: CircularProgressIndicator())
+            ? const PageLoadingPlaceholder()
             : checkout.phase == 'restore_error'
             ? Column(
                 children: [
