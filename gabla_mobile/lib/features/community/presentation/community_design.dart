@@ -29,7 +29,9 @@ ThemeData communityTheme(ThemeData base, AppThemeStyle style) {
       style: OutlinedButton.styleFrom(
         minimumSize: const Size(48, 46),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(r)),
-        side: BorderSide(color: c.outlineVariant),
+        backgroundColor: c.surfaceContainerHigh,
+        foregroundColor: c.onSurface,
+        side: BorderSide.none,
       ),
     ),
     textButtonTheme: TextButtonThemeData(
@@ -39,8 +41,11 @@ ThemeData communityTheme(ThemeData base, AppThemeStyle style) {
     ),
     chipTheme: base.chipTheme.copyWith(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(r)),
-      showCheckmark: false,
-      side: BorderSide(color: c.outlineVariant),
+      showCheckmark: true,
+      backgroundColor: c.surfaceContainer,
+      selectedColor: c.primaryContainer,
+      secondarySelectedColor: c.primaryContainer,
+      side: BorderSide.none,
       labelStyle: base.textTheme.labelMedium?.copyWith(
         fontWeight: FontWeight.w600,
       ),

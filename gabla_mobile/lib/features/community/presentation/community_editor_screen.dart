@@ -532,7 +532,6 @@ class _EditorState extends ConsumerState<CommunityEditorScreen> {
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
             color: c.surfaceContainerLow,
-            border: Border.all(color: c.outlineVariant),
             borderRadius: BorderRadius.circular(communityRadius(style)),
           ),
           child: Column(
@@ -624,7 +623,6 @@ class _EditorState extends ConsumerState<CommunityEditorScreen> {
             ? null
             : BoxDecoration(
                 color: c.surface,
-                border: Border.all(color: c.outlineVariant),
                 borderRadius: BorderRadius.circular(communityRadius(style)),
               ),
         child: Column(
@@ -697,7 +695,7 @@ class _EditorState extends ConsumerState<CommunityEditorScreen> {
           Container(
             margin: const EdgeInsets.only(bottom: 8),
             decoration: BoxDecoration(
-              border: Border.all(color: c.outlineVariant),
+              color: c.surfaceContainerHigh,
               borderRadius: BorderRadius.circular(4),
             ),
             child: ListTile(

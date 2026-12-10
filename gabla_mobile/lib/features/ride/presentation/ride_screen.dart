@@ -654,17 +654,13 @@ class _RideScreenState extends ConsumerState<RideScreen> {
           milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 240,
         ),
         decoration: BoxDecoration(
-          color: selected ? c.primary.withValues(alpha: .08) : c.surface,
+          color: selected ? c.primaryContainer : c.surfaceContainerLow,
           borderRadius: BorderRadius.circular(
             style == AppThemeStyle.editorial
                 ? 4
                 : style == AppThemeStyle.orbit
                 ? 28
                 : 18,
-          ),
-          border: Border.all(
-            color: selected ? c.primary : c.outlineVariant,
-            width: selected ? 2 : 1,
           ),
         ),
         child: InkWell(

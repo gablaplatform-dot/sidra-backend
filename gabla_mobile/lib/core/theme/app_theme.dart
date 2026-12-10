@@ -51,8 +51,36 @@ class AppTheme {
       surface: surface,
       onSurface: ink(surface),
     );
-    final secondarySurface = Color.lerp(surface, colors[1], .3)!;
+    // The palette stays intact. Each style puts a different amount of color
+    // into its surfaces, from Editorial's paper tones to Orbit's stronger fills.
+    final (surfaceTint, tintStrength) = switch (style) {
+      AppThemeStyle.gabla => (scheme.primary, .10),
+      AppThemeStyle.editorial => (scheme.secondary, .18),
+      AppThemeStyle.discover => (scheme.primary, .15),
+      AppThemeStyle.cinematic => (scheme.primary, .11),
+      AppThemeStyle.orbit => (scheme.secondary, .21),
+    };
+    final fillBase = dark ? Color.lerp(surface, Colors.white, .07)! : surface;
+    Color tone(double strength) =>
+        Color.lerp(fillBase, surfaceTint, strength * tintStrength)!;
+    final selected = Color.lerp(
+      tone(1.2),
+      style == AppThemeStyle.editorial ? scheme.secondary : scheme.primary,
+      dark ? .26 : .22,
+    )!;
+    final secondarySurface = Color.lerp(
+      surface,
+      scheme.secondary,
+      dark ? .38 : .32,
+    )!;
     final themedScheme = scheme.copyWith(
+      surfaceContainerLowest: surface,
+      surfaceContainerLow: tone(.62),
+      surfaceContainer: tone(1),
+      surfaceContainerHigh: tone(1.4),
+      surfaceContainerHighest: tone(1.75),
+      primaryContainer: selected,
+      onPrimaryContainer: ink(selected),
       secondaryContainer: secondarySurface,
       onSecondaryContainer: ink(secondarySurface),
     );
@@ -91,6 +119,30 @@ class AppTheme {
         fontFamily: typography.heading,
       ),
     );
+    final actionShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(switch (style) {
+        AppThemeStyle.editorial => 4,
+        AppThemeStyle.gabla => 12,
+        AppThemeStyle.discover => 16,
+        AppThemeStyle.cinematic => 10,
+        AppThemeStyle.orbit => 22,
+      }),
+    );
+    final chipShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(
+        style == AppThemeStyle.editorial ? 4 : 999,
+      ),
+    );
+    final chipLabel = WidgetStateTextStyle.resolveWith(
+      (states) => (text.labelLarge ?? const TextStyle()).copyWith(
+        color: states.contains(WidgetState.disabled)
+            ? scheme.onSurface.withValues(alpha: .38)
+            : states.contains(WidgetState.selected)
+            ? themedScheme.onPrimaryContainer
+            : scheme.onSurface,
+      ),
+    );
+    final buttonLabel = text.labelLarge?.copyWith(fontWeight: FontWeight.w700);
     return base.copyWith(
       colorScheme: themedScheme,
       extensions: [
@@ -113,13 +165,62 @@ class AppTheme {
         titleTextStyle: text.titleLarge,
       ),
       cardTheme: base.cardTheme.copyWith(
-        color: Color.lerp(surface, colors[0], .035),
+        color: themedScheme.surfaceContainerLow,
+        surfaceTintColor: Colors.transparent,
       ),
       inputDecorationTheme: gablaFormInputs(themedScheme, text),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: scheme.primary,
           foregroundColor: scheme.onPrimary,
+          shape: actionShape,
+          textStyle: buttonLabel,
+          elevation: 0,
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          shape: actionShape,
+          textStyle: buttonLabel,
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          backgroundColor: themedScheme.surfaceContainerHigh,
+          foregroundColor: scheme.onSurface,
+          shape: actionShape,
+          side: BorderSide.none,
+          textStyle: buttonLabel,
+        ),
+      ),
+      chipTheme: base.chipTheme.copyWith(
+        backgroundColor: themedScheme.surfaceContainer,
+        selectedColor: selected,
+        secondarySelectedColor: selected,
+        labelStyle: chipLabel,
+        secondaryLabelStyle: chipLabel,
+        checkmarkColor: themedScheme.onPrimaryContainer,
+        side: BorderSide.none,
+        shape: chipShape,
+      ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(
+          shape: WidgetStatePropertyAll(actionShape),
+          side: const WidgetStatePropertyAll(BorderSide.none),
+          backgroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.disabled))
+              return themedScheme.surfaceContainerLow;
+            return states.contains(WidgetState.selected)
+                ? selected
+                : themedScheme.surfaceContainer;
+          }),
+          foregroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.disabled))
+              return scheme.onSurface.withValues(alpha: .38);
+            return states.contains(WidgetState.selected)
+                ? themedScheme.onPrimaryContainer
+                : scheme.onSurface;
+          }),
         ),
       ),
       pageTransitionsTheme: PageTransitionsTheme(

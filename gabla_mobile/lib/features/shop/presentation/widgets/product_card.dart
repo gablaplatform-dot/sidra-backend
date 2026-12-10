@@ -69,7 +69,7 @@ class _ProductCardState extends ConsumerState<ProductCard> {
       ),
     );
     final info = Padding(
-      padding: EdgeInsets.fromLTRB(widget.listView ? 14 : 2, 12, 2, 4),
+      padding: EdgeInsets.fromLTRB(widget.listView ? 14 : 8, 12, 8, 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -156,9 +156,7 @@ class _ProductCardState extends ConsumerState<ProductCard> {
         button: true,
         label: 'View ${p.name}',
         child: Material(
-          color: style == AppThemeStyle.discover || style == AppThemeStyle.orbit
-              ? c.surfaceContainerLow
-              : Colors.transparent,
+          color: c.surfaceContainerLow,
           borderRadius: BorderRadius.circular(radius),
           child: InkWell(
             borderRadius: BorderRadius.circular(radius),

@@ -280,7 +280,7 @@ class _ContactPass extends StatelessWidget {
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        border: Border.all(color: c.outlineVariant),
+        color: c.surfaceContainerLow,
         borderRadius: BorderRadius.circular(commerceRadius(style)),
       ),
       child: Column(

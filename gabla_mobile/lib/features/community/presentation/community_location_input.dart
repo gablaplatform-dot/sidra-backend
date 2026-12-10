@@ -155,7 +155,8 @@ class _LocationState extends ConsumerState<CommunityLocationInput> {
           Container(
             margin: const EdgeInsets.only(top: 6),
             decoration: BoxDecoration(
-              border: Border.all(color: c.outlineVariant),
+              color: c.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(12),
             ),
             child: Column(
               children: [

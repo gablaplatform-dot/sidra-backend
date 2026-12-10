@@ -634,17 +634,16 @@ class _ResultCard extends StatelessWidget {
     return Semantics(
       selected: selected,
       child: Material(
-        color: c.surfaceContainerLow,
+        color: selected ? c.primaryContainer : c.surfaceContainerLow,
         borderRadius: BorderRadius.circular(editorial ? 8 : 24),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onPick,
           child: Container(
             decoration: BoxDecoration(
-              border: Border.all(
-                color: selected ? c.primary : c.outlineVariant,
-                width: selected ? 2 : 1,
-              ),
+              border: selected && photo
+                  ? Border.all(color: c.primary, width: 2)
+                  : null,
               borderRadius: BorderRadius.circular(editorial ? 8 : 24),
             ),
             child: photo

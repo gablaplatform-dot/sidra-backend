@@ -178,9 +178,6 @@ class CommercePanel extends ConsumerWidget {
         decoration: BoxDecoration(
           color: c.surfaceContainerLow,
           borderRadius: BorderRadius.circular(inForm ? 20 : commerceRadius(style)),
-          border: !inForm && style == AppThemeStyle.editorial
-              ? Border(top: BorderSide(color: c.outlineVariant))
-              : null,
         ),
         child: child,
       ),
