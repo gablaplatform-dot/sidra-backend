@@ -37,8 +37,46 @@ class _FixtureApi extends ApiClient {
       );
 
   @override
-  Future<T> get<T>(String path, {Map<String, dynamic>? query}) async =>
-      <String, dynamic>{} as T;
+  Future<T> get<T>(String path, {Map<String, dynamic>? query}) async {
+    const items = [
+      {
+        'id': 'rental-category',
+        'name': 'Renting',
+        'listingFields': [
+          {
+            'key': 'propertyType',
+            'label': 'Property type',
+            'options': ['House'],
+            'required': true,
+          },
+        ],
+      },
+    ];
+    final data = switch (path) {
+      '/service-categories/mine' => {'items': items},
+      '/listings/me' => {
+        'items': [
+          {
+            'id': 'house',
+            'name': 'House in Ntinda',
+            'type': 'service',
+            'serviceCategoryId': 'rental-category',
+            'price': 500000,
+          },
+          {
+            'id': 'old',
+            'name': 'Old service',
+            'type': 'service',
+            'serviceCategoryId': 'other',
+          },
+        ],
+        'total': 2,
+      },
+      '/providers/me' => {'id': 'business', 'categoryId': 'other'},
+      _ => <String, dynamic>{},
+    };
+    return data as T;
+  }
 }
 
 void main() {
@@ -87,10 +125,30 @@ void main() {
       expect(find.text('Fixture business'), findsOneWidget);
       expect(find.byType(WorkspaceScreen), findsNothing);
       expect(dataLoads, ['/providers/me']);
-      final left = tester.getTopLeft(find.text('Listings'));
-      final right = tester.getTopLeft(find.text('Orders'));
+      final left = tester.getTopLeft(find.text('My Products'));
+      final right = tester.getTopLeft(find.text('My Services'));
       expect(left.dy, right.dy);
       expect(left.dx, lessThan(right.dx));
+
+      await tester.tap(find.text('My Services'));
+      await tester.pumpAndSettle();
+      expect(find.text('Rentals'), findsOneWidget);
+      expect(find.text('Add rental'), findsNothing);
+      await tester.tap(find.text('Rentals'));
+      await tester.pumpAndSettle();
+      expect(find.text('House in Ntinda'), findsOneWidget);
+      expect(find.text('Old service'), findsNothing);
+      await tester.tap(find.widgetWithText(FloatingActionButton, 'Add rental'));
+      await tester.pumpAndSettle();
+      expect(find.text('Property type *'), findsOneWidget);
+      expect(find.text('Listing name'), findsNothing);
+      expect(find.text('Category / subcategory'), findsNothing);
+      router.pop();
+      await tester.pumpAndSettle();
+      router.pop();
+      await tester.pumpAndSettle();
+      router.pop();
+      await tester.pumpAndSettle();
 
       await tester.scrollUntilVisible(find.text('Gallery'), 250);
       await tester.tap(find.text('Gallery'));

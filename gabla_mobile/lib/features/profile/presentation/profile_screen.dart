@@ -196,7 +196,8 @@ class _ProviderProfile extends ConsumerStatefulWidget {
 class _ProviderProfileState extends ConsumerState<_ProviderProfile> {
   static const _endpoint = '/providers/me';
   static const _menu = [
-    ('Listings', '/profile/listings', Icons.inventory_2_rounded),
+    ('My Products', '/profile/products', Icons.inventory_2_rounded),
+    ('My Services', '/profile/services', Icons.home_work_rounded),
     ('Orders', '/profile/seller-orders', Icons.local_shipping_rounded),
     ('Inquiries', '/profile/inquiries', Icons.forum_rounded),
     ('Wallet', '/profile/wallet', Icons.account_balance_wallet_rounded),

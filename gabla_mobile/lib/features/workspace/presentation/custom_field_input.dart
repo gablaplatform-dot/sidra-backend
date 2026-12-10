@@ -7,11 +7,13 @@ class CustomFieldInput extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.showOptionsAsChips = false,
+    this.hintText,
   });
   final Map<String, dynamic> field;
   final dynamic value;
   final ValueChanged<dynamic> onChanged;
   final bool showOptionsAsChips;
+  final String? hintText;
   @override
   Widget build(BuildContext context) {
     final label = '${field['label'] ?? field['key']}',
@@ -118,7 +120,10 @@ class CustomFieldInput extends StatelessWidget {
       keyboardType: type == 'number'
           ? const TextInputType.numberWithOptions(decimal: true)
           : TextInputType.text,
-      decoration: InputDecoration(labelText: '$label${required ? ' *' : ''}'),
+      decoration: InputDecoration(
+        labelText: '$label${required ? ' *' : ''}',
+        hintText: hintText,
+      ),
       onChanged: (v) => onChanged(type == 'number' ? num.tryParse(v) : v),
       validator: (v) => required && (v ?? '').trim().isEmpty
           ? 'Enter $label.'

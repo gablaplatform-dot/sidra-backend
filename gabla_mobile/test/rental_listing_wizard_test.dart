@@ -12,7 +12,7 @@ Future<void> openRental(WidgetTester tester, {required bool editing}) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        listingFormDataProvider.overrideWith(
+        rentalListingFormDataProvider.overrideWith(
           (ref, id) async => {
             'products': [],
             'services': [
@@ -48,6 +48,7 @@ Future<void> openRental(WidgetTester tester, {required bool editing}) async {
                     'lat': 0.34,
                     'lng': 32.58,
                     'address': 'Kampala',
+                    'media': {'imageUrl': 'https://example.test/rental.jpg'},
                   }
                 : null,
           },
@@ -56,8 +57,7 @@ Future<void> openRental(WidgetTester tester, {required bool editing}) async {
       child: MaterialApp(
         theme: AppTheme.resolve(AppThemeStyle.gabla, Brightness.light),
         home: ListingFormScreen(
-          initialType: 'service',
-          initialCategoryId: 'rental',
+          rentalOnly: true,
           listingId: editing ? 'existing' : null,
         ),
       ),
@@ -74,11 +74,10 @@ void main() {
       expect(find.text('Step 1 of 4'), findsOneWidget);
       await tester.tap(find.text('Next'));
       await tester.pumpAndSettle();
-      expect(find.text('Give your listing a name.'), findsOneWidget);
-      await tester.enterText(
-        find.widgetWithText(TextFormField, 'Listing name'),
-        'Garden apartment',
-      );
+      expect(find.text('Choose Property type.'), findsOneWidget);
+      expect(find.text('Listing name'), findsNothing);
+      expect(find.text('Category / subcategory'), findsNothing);
+      expect(find.text('Description'), findsNothing);
       final property = find.widgetWithText(ChoiceChip, 'Apartment');
       await tester.ensureVisible(property);
       await tester.tap(property);
@@ -93,7 +92,6 @@ void main() {
       );
       await tester.tap(find.text('Back'));
       await tester.pumpAndSettle();
-      expect(find.text('Garden apartment'), findsOneWidget);
       expect(tester.widget<ChoiceChip>(property).selected, isTrue);
       expect(tester.takeException(), isNull);
     },
@@ -108,7 +106,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text(step), findsOneWidget);
         if (step == 'Step 3 of 4') {
-          expect(find.text('Take cover photo'), findsOneWidget);
+          expect(find.text('Retake cover photo'), findsOneWidget);
         }
       }
       expect(find.text('Save listing'), findsOneWidget);

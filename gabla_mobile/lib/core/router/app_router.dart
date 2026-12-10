@@ -1,3 +1,4 @@
+import '../../features/renting/presentation/provider_rentals_screen.dart';
 import '../theme/form_style.dart';
 import '../../features/community/presentation/event_ticket_screens.dart';
 import '../sharing/share_links.dart';
@@ -304,6 +305,33 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (c, s) => GablaFormSurface(child: const PromotionCreateScreen()),
       ),
       GoRoute(
+        path: '/profile/products',
+        builder: (c, s) => const WorkspaceScreen(section: 'products'),
+      ),
+      GoRoute(
+        path: '/profile/services',
+        builder: (c, s) => const ProviderServicesScreen(),
+      ),
+      GoRoute(
+        path: '/profile/services/rentals',
+        builder: (c, s) => const ProviderRentalsScreen(),
+      ),
+      GoRoute(
+        path: '/profile/services/rentals/new',
+        builder: (c, s) => const GablaFormSurface(
+          child: ListingFormScreen(rentalOnly: true),
+        ),
+      ),
+      GoRoute(
+        path: '/profile/services/rentals/:listingId/edit',
+        builder: (c, s) => GablaFormSurface(
+          child: ListingFormScreen(
+            rentalOnly: true,
+            listingId: s.pathParameters['listingId'],
+          ),
+        ),
+      ),
+      GoRoute(
         path: '/profile/listings',
         builder: (c, s) => const WorkspaceScreen(section: 'listings'),
       ),
@@ -370,7 +398,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/profile/listings/:listingId/edit',
-        builder: (c, s) => GablaFormSurface(child: ListingFormScreen(listingId: s.pathParameters['listingId'])),
+        builder: (c, s) => GablaFormSurface(child: ListingFormScreen(listingId: s.pathParameters['listingId'], initialType: s.uri.queryParameters['type'] == 'product' ? 'product' : null)),
       ),
       GoRoute(
         path: '/search',

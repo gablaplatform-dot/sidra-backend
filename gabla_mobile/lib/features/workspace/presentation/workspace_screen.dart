@@ -23,6 +23,7 @@ import 'workspace_listings.dart';
 
 const workspacePaths = {
   'listings': '/listings/me?limit=100',
+  'products': '/listings/me?type=product&limit=100',
   'business': '/providers/me',
   'gallery': '/providers/me',
   'wallet': '/payments/wallet',
@@ -36,6 +37,7 @@ const workspacePaths = {
 };
 const workspaceTitles = {
   'listings': 'My listings',
+  'products': 'My products',
   'business': 'About the business',
   'gallery': 'Gallery',
   'wallet': 'Wallet',
@@ -103,6 +105,8 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
       false;
   @override
   Widget build(BuildContext context) {
+    final isListings =
+        widget.section == 'listings' || widget.section == 'products';
     final title = workspaceTitles[widget.section] ?? 'My business';
     final signedIn = ref.watch(isSignedInProvider);
     if (!signedIn)
@@ -131,14 +135,13 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
         data: (context, data) => RefreshIndicator(
           onRefresh: () async => reload(),
           child: ListView(
-            padding: widget.section == 'listings'
-                ? EdgeInsets.zero
-                : const EdgeInsets.all(18),
-            children: widget.section == 'listings'
+            padding: isListings ? EdgeInsets.zero : const EdgeInsets.all(18),
+            children: isListings
                 ? [
                     WorkspaceListings(
                       rows: workspaceItems(data),
                       onRemove: _removeListing,
+                      productsOnly: widget.section == 'products',
                     ),
                   ]
                 : [
