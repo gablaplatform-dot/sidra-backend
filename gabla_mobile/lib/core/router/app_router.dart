@@ -312,6 +312,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (c, s) => const WorkspaceScreen(section: 'business'),
       ),
       GoRoute(
+        path: '/profile/gallery',
+        builder: (c, s) => const WorkspaceScreen(section: 'gallery'),
+      ),
+      GoRoute(
         path: '/profile/wallet',
         builder: (c, s) => const WorkspaceScreen(section: 'wallet'),
       ),
