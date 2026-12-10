@@ -23,6 +23,7 @@ class _PropertyCardState extends State<PropertyCard> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final p = widget.property;
     final cf = p.customFields;
     final beds = cf['bedrooms'];
@@ -111,22 +112,27 @@ class _PropertyCardState extends State<PropertyCard> {
             p.name,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, height: 1.2),
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              fontSize: 14,
+              height: 1.2,
+              color: colors.onSurface,
+            ),
           ),
           const SizedBox(height: 5),
           Row(
             children: [
-              Icon(Icons.location_on_outlined, size: 13, color: Colors.grey.shade500),
+              Icon(Icons.location_on_outlined, size: 13, color: colors.onSurfaceVariant),
               const SizedBox(width: 3),
               Expanded(
                 child: Text(
                   [
-                    if (neighbourhood != null) neighbourhood,
+                    ?neighbourhood,
                     if (p.distanceKm != null) '${p.distanceKm!.toStringAsFixed(1)} km',
                   ].join(' · '),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 11.5, color: Colors.grey.shade600),
+                  style: TextStyle(fontSize: 11.5, color: colors.onSurfaceVariant),
                 ),
               ),
             ],
@@ -145,7 +151,7 @@ class _PropertyCardState extends State<PropertyCard> {
       ),
     );
 
-    final open = () => context.push(
+    void open() => context.push(
       '/shop/product/${p.id}',
       extra: ProductNavigation(product: p, heroTag: _heroTag),
     );
@@ -180,7 +186,7 @@ class _Pill extends StatelessWidget {
     decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(999)),
     child: Text(
       label,
-      style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w800),
+      style: const TextStyle(color: RentingColors.ink, fontSize: 10.5, fontWeight: FontWeight.w800),
     ),
   );
 }

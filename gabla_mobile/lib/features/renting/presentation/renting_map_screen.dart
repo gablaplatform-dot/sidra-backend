@@ -1,4 +1,3 @@
-import '../../../core/widgets/async_value_view.dart';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -7,7 +6,9 @@ import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart' as gm;
 
 import '../../../core/theme/font_group.dart';
-import '../../nearby/presentation/nearby_map.dart' show googleMapsConfiguredProvider;
+import '../../../core/widgets/async_value_view.dart';
+import '../../nearby/presentation/nearby_map.dart'
+    show googleMapsConfiguredProvider;
 import '../../ride/data/device_location_service.dart';
 import '../../shop/domain/product.dart';
 import '../application/renting_providers.dart';
@@ -16,6 +17,12 @@ import 'renting_home_screen.dart' show openRentingFilterSheet;
 import 'widgets/property_card.dart';
 
 const _kampala = gm.LatLng(0.3476, 32.5825);
+const _initialZoom = 13.0;
+
+enum _PinSize { dot, compact, full }
+
+typedef _PinStyle = (String, bool, _PinSize);
+
 const _categories = [
   ('All', null, Icons.apps_rounded),
   ('Bedsitters', 'Bedsitter', Icons.bed_outlined),
@@ -42,8 +49,10 @@ class _RentingMapScreenState extends ConsumerState<RentingMapScreen> {
   gm.MapType _mapType = gm.MapType.normal;
   bool _sheetExpanded = true;
   bool _locating = false;
-  final _pins = <String, gm.BitmapDescriptor>{};
-  int _pinGeneration = 0;
+  double _cameraZoom = _initialZoom;
+  _PinSize _pinSize = _PinSize.compact;
+  final _pins = <_PinStyle, gm.BitmapDescriptor>{};
+  final _pendingPins = <_PinStyle>{};
 
   static const _collapsedSize = 0.16, _initialSize = 0.38, _expandedSize = 0.75;
 
@@ -54,7 +63,9 @@ class _RentingMapScreenState extends ConsumerState<RentingMapScreen> {
       final expanded = _sheet.size > (_collapsedSize + _initialSize) / 2;
       if (expanded != _sheetExpanded) setState(() => _sheetExpanded = expanded);
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) => _nearMe(recenterOnly: true));
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _nearMe(recenterOnly: true),
+    );
   }
 
   @override
@@ -70,14 +81,26 @@ class _RentingMapScreenState extends ConsumerState<RentingMapScreen> {
       final location = await const DeviceLocationService().currentLocation();
       if (!mounted) return;
       await _map?.animateCamera(
-        gm.CameraUpdate.newLatLngZoom(gm.LatLng(location.lat, location.lng), 14),
+        gm.CameraUpdate.newLatLngZoom(
+          gm.LatLng(location.lat, location.lng),
+          14,
+        ),
       );
       if (!recenterOnly) {
-        ref.read(rentingSearchProvider.notifier).nearMe(location.lat, location.lng);
+        ref
+            .read(rentingSearchProvider.notifier)
+            .nearMe(location.lat, location.lng);
       } else {
-        ref.read(rentingSearchProvider.notifier).applyFilters(
-          (f) => f.copyWith(lat: location.lat, lng: location.lng, radiusKm: 15, sort: 'nearest'),
-        );
+        ref
+            .read(rentingSearchProvider.notifier)
+            .applyFilters(
+              (f) => f.copyWith(
+                lat: location.lat,
+                lng: location.lng,
+                radiusKm: 15,
+                sort: 'nearest',
+              ),
+            );
       }
     } catch (_) {
       // Keep the default Kampala-centred view when location isn't available.
@@ -89,112 +112,163 @@ class _RentingMapScreenState extends ConsumerState<RentingMapScreen> {
   void _focusOn(Product item) {
     setState(() => _activeId = item.id);
     if (item.lat != null && item.lng != null) {
-      _map?.animateCamera(gm.CameraUpdate.newLatLng(gm.LatLng(item.lat!, item.lng!)));
+      _map?.animateCamera(
+        gm.CameraUpdate.newLatLng(gm.LatLng(item.lat!, item.lng!)),
+      );
     }
     if (_sheet.size < _initialSize) {
-      _sheet.animateTo(_initialSize, duration: const Duration(milliseconds: 220), curve: Curves.easeOut);
+      _sheet.animateTo(
+        _initialSize,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+      );
     }
   }
 
-  String _pinKey(Product item, bool selected) => '${shortUgx(item.price)}|$selected';
+  void _updatePinSize() {
+    final size = switch (_cameraZoom) {
+      < 12.5 => _PinSize.dot,
+      < 15 => _PinSize.compact,
+      _ => _PinSize.full,
+    };
+    if (size != _pinSize) setState(() => _pinSize = size);
+  }
 
-  void _preparePins(List<Product> pinned) {
-    final wanted = {for (final item in pinned) _pinKey(item, item.id == _activeId)};
-    if (wanted.every(_pins.containsKey)) return;
-    final generation = ++_pinGeneration;
+  _PinStyle _pinStyle(Product item, bool selected) {
+    final price = shortUgx(item.price);
+    final label = switch (_pinSize) {
+      _PinSize.dot => '',
+      _PinSize.compact => price.substring(4),
+      _PinSize.full => price,
+    };
+    return (label, selected, _pinSize);
+  }
+
+  void _preparePins(Iterable<_PinStyle> styles) {
+    final missing = styles
+        .where((style) => !_pins.containsKey(style) && _pendingPins.add(style))
+        .toList();
+    if (missing.isEmpty) return;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      final made = <String, gm.BitmapDescriptor>{};
-      for (final item in pinned) {
-        final selected = item.id == _activeId;
-        final key = _pinKey(item, selected);
-        if (_pins.containsKey(key) || made.containsKey(key)) continue;
-        made[key] = await _priceBubble(shortUgx(item.price), selected);
-      }
-      if (!mounted || generation != _pinGeneration) return;
-      setState(() => _pins.addAll(made));
+      if (!mounted) return;
+      final icons = await Future.wait(missing.map(_drawPin));
+      if (!mounted) return;
+      setState(() {
+        _pendingPins.removeAll(missing);
+        _pins.addAll(Map.fromIterables(missing, icons));
+      });
     });
   }
 
-  /// A rounded price pill with a small pointer tail - Renting's signature
-  /// map marker, in place of a plain dropped pin.
-  Future<gm.BitmapDescriptor> _priceBubble(String label, bool selected) async {
-    final scale = 2.5;
-    final textPainter = TextPainter(
-      text: TextSpan(
-        text: label,
-        style: TextStyle(
-          color: Colors.white,
-          fontSize: 13 * scale,
-          fontWeight: FontWeight.w800,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    final paddingH = 14 * scale, paddingV = 8 * scale, tail = 7 * scale;
-    final width = textPainter.width + paddingH * 2;
-    final height = textPainter.height + paddingV * 2;
+  Future<gm.BitmapDescriptor> _drawPin(_PinStyle style) async {
+    final (label, selected, size) = style;
+    const pixelRatio = 2.5;
+    final hasLabel = size != _PinSize.dot;
+    final full = size == _PinSize.full;
+    final paint = Paint()
+      ..color = selected ? RentingColors.ink : RentingColors.accent;
     final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder);
-    final color = selected ? RentingColors.ink : RentingColors.accent;
-    final rect = RRect.fromRectAndRadius(
-      Rect.fromLTWH(0, 0, width, height),
-      Radius.circular(height / 2),
-    );
-    canvas.drawShadow(
-      (ui.Path()
-        ..addRRect(rect)
-        ..addPath(
-          ui.Path()
-            ..moveTo(width / 2 - tail, height)
-            ..lineTo(width / 2, height + tail)
-            ..lineTo(width / 2 + tail, height)
-            ..close(),
-          Offset.zero,
-        )),
-      Colors.black,
-      6,
-      true,
-    );
-    final paint = Paint()..color = color;
-    canvas.drawRRect(rect, paint);
-    canvas.drawPath(
-      ui.Path()
-        ..moveTo(width / 2 - tail, height - 1)
-        ..lineTo(width / 2, height + tail)
-        ..lineTo(width / 2 + tail, height - 1)
-        ..close(),
-      paint,
-    );
-    textPainter.paint(canvas, Offset(paddingH, paddingV));
+    final canvas = Canvas(recorder)..scale(pixelRatio);
+    final double width;
+    final double height;
+    if (!hasLabel) {
+      width = selected ? 16 : 12;
+      height = width;
+      final center = Offset(width / 2, height / 2);
+      canvas.drawCircle(center, width / 2, Paint()..color = Colors.white);
+      canvas.drawCircle(center, width / 2 - 1.5, paint);
+    } else {
+      final text = TextPainter(
+        text: TextSpan(
+          text: label,
+          style: TextStyle(
+            color: selected ? Colors.white : RentingColors.ink,
+            fontSize: full ? 12 : 10,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final paddingH = full ? 8.0 : 5.0;
+      final paddingV = full ? 4.0 : 3.0;
+      final bodyHeight = text.height + paddingV * 2;
+      final tail = full ? 4.0 : 3.0;
+      width = text.width + paddingH * 2;
+      height = bodyHeight + tail;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(0, 0, width, bodyHeight),
+          Radius.circular(bodyHeight / 2),
+        ),
+        paint,
+      );
+      canvas.drawPath(
+        ui.Path()
+          ..moveTo(width / 2 - tail, bodyHeight - 1)
+          ..lineTo(width / 2, height)
+          ..lineTo(width / 2 + tail, bodyHeight - 1)
+          ..close(),
+        paint,
+      );
+      text.paint(canvas, Offset(paddingH, paddingV));
+      text.dispose();
+    }
     final picture = recorder.endRecording();
-    final image = await picture.toImage((width).ceil(), (height + tail).ceil());
+    final image = await picture.toImage(
+      (width * pixelRatio).ceil(),
+      (height * pixelRatio).ceil(),
+    );
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
     image.dispose();
     picture.dispose();
     if (bytes == null) return gm.BitmapDescriptor.defaultMarker;
-    return gm.BitmapDescriptor.bytes(bytes.buffer.asUint8List());
+    return gm.BitmapDescriptor.bytes(
+      bytes.buffer.asUint8List(),
+      imagePixelRatio: pixelRatio,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(rentingSearchProvider);
     final notifier = ref.read(rentingSearchProvider.notifier);
-    final available = ref.watch(googleMapsConfiguredProvider).valueOrNull == true;
-    final pinned = state.items.where((i) => i.lat != null && i.lng != null).toList();
-    final active = pinned.where((i) => i.id == _activeId).firstOrNull ?? pinned.firstOrNull;
-    if (available) _preparePins(pinned);
+    final available =
+        ref.watch(googleMapsConfiguredProvider).valueOrNull == true;
+    final pinned = state.items
+        .where((i) => i.lat != null && i.lng != null)
+        .toList();
+    final active =
+        pinned.where((i) => i.id == _activeId).firstOrNull ??
+        pinned.firstOrNull;
+    final styles = {
+      for (final item in pinned)
+        item.id: _pinStyle(item, item.id == active?.id),
+    };
+    if (available) _preparePins(styles.values);
 
     final markers = <gm.Marker>{
       for (final item in pinned)
-        gm.Marker(
-          markerId: gm.MarkerId(item.id),
-          position: gm.LatLng(item.lat!, item.lng!),
-          anchor: const Offset(.5, 1),
-          icon: _pins[_pinKey(item, item.id == active?.id)] ?? gm.BitmapDescriptor.defaultMarker,
-          zIndexInt: item.id == active?.id ? 2 : 1,
-          onTap: () => _focusOn(item),
-        ),
+        if (_pins[styles[item.id]] case final icon?)
+          gm.Marker(
+            markerId: gm.MarkerId(item.id),
+            position: gm.LatLng(item.lat!, item.lng!),
+            anchor: _pinSize == _PinSize.dot
+                ? const Offset(.5, .5)
+                : const Offset(.5, 1),
+            icon: icon,
+            zIndexInt: item.id == active?.id ? 2 : 1,
+            onTap: () => _focusOn(item),
+          ),
     };
+    final colors = Theme.of(context).colorScheme;
+    final sheetColor = Color.alphaBlend(
+      colors.primary.withValues(alpha: .07),
+      colors.surface,
+    );
+    final searchBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(10),
+      borderSide: BorderSide.none,
+    );
 
     return Scaffold(
       backgroundColor: RentingColors.cream,
@@ -203,17 +277,26 @@ class _RentingMapScreenState extends ConsumerState<RentingMapScreen> {
           Positioned.fill(
             child: available
                 ? gm.GoogleMap(
-                    initialCameraPosition: const gm.CameraPosition(target: _kampala, zoom: 13),
+                    initialCameraPosition: const gm.CameraPosition(
+                      target: _kampala,
+                      zoom: _initialZoom,
+                    ),
                     mapType: _mapType,
                     markers: markers,
                     onMapCreated: (map) => _map = map,
+                    onCameraMove: (position) => _cameraZoom = position.zoom,
+                    onCameraIdle: _updatePinSize,
                     myLocationButtonEnabled: false,
                     zoomControlsEnabled: false,
                     mapToolbarEnabled: false,
                     compassEnabled: false,
                     onTap: (_) {
                       if (_sheet.size > _collapsedSize + 0.02) {
-                        _sheet.animateTo(_collapsedSize, duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
+                        _sheet.animateTo(
+                          _collapsedSize,
+                          duration: const Duration(milliseconds: 200),
+                          curve: Curves.easeOut,
+                        );
                       }
                     },
                   )
@@ -223,79 +306,123 @@ class _RentingMapScreenState extends ConsumerState<RentingMapScreen> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.map_outlined, color: RentingColors.accent, size: 36),
+                          const Icon(
+                            Icons.map_outlined,
+                            color: RentingColors.accent,
+                            size: 36,
+                          ),
                           const SizedBox(height: 10),
-                          const Text('Map unavailable right now - browse the list instead.'),
+                          const Text(
+                            'Map unavailable right now - browse the list instead.',
+                          ),
                         ],
                       ),
                     ),
                   ),
           ),
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      _RoundIconButton(
-                        icon: Icons.arrow_back_rounded,
-                        onTap: () => context.canPop() ? context.pop() : context.go('/services'),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Material(
-                          color: Colors.white,
-                          elevation: 4,
-                          shadowColor: Colors.black26,
-                          borderRadius: BorderRadius.circular(8),
-                          child: TextField(
-                            controller: _query,
-                            textInputAction: TextInputAction.search,
-                            decoration: const InputDecoration(
-                              isDense: true,
-                              border: InputBorder.none,
-                              enabledBorder: InputBorder.none,
-                              focusedBorder: InputBorder.none,
-                              contentPadding: EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-                              prefixIcon: Icon(Icons.search, size: 20, color: RentingColors.accent),
-                              hintText: 'Search Ntinda, Kisaasi...',
-                            ),
-                            onSubmitted: notifier.search,
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Material(
+                  color: colors.surface,
+                  elevation: 2,
+                  shadowColor: Colors.black26,
+                  child: SafeArea(
+                    bottom: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+                      child: Row(
+                        children: [
+                          IconButton(
+                            tooltip: 'Back',
+                            icon: const Icon(Icons.arrow_back_rounded),
+                            color: colors.onSurface,
+                            onPressed: () => context.canPop()
+                                ? context.pop()
+                                : context.go('/services'),
                           ),
-                        ),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: TextField(
+                              controller: _query,
+                              textInputAction: TextInputAction.search,
+                              style: TextStyle(color: colors.onSurface),
+                              decoration: InputDecoration(
+                                isDense: true,
+                                filled: true,
+                                fillColor: colors.surfaceContainerHighest,
+                                border: searchBorder,
+                                enabledBorder: searchBorder,
+                                focusedBorder: searchBorder.copyWith(
+                                  borderSide: BorderSide(color: colors.primary),
+                                ),
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 12,
+                                ),
+                                prefixIcon: Icon(
+                                  Icons.search,
+                                  size: 20,
+                                  color: colors.onSurfaceVariant,
+                                ),
+                                hintStyle: TextStyle(
+                                  color: colors.onSurfaceVariant,
+                                ),
+                                hintText: 'Search rentals',
+                              ),
+                              onSubmitted: notifier.search,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          IconButton(
+                            tooltip: 'Filters',
+                            color: colors.onSurface,
+                            icon: Badge(
+                              isLabelVisible: state.filters.activeCount > 0,
+                              label: Text('${state.filters.activeCount}'),
+                              child: const Icon(Icons.tune),
+                            ),
+                            onPressed: () => openRentingFilterSheet(
+                              context,
+                              notifier,
+                              state.filters,
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 8),
-                      _RoundIconButton(
-                        icon: Icons.tune,
-                        badge: state.filters.activeCount,
-                        onTap: () => openRentingFilterSheet(context, notifier, state.filters),
-                      ),
-                    ],
+                    ),
                   ),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    height: 38,
-                    child: ListView(
-                      scrollDirection: Axis.horizontal,
-                      children: [
-                        for (final (label, type, icon) in _categories)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: _CategoryChip(
-                              label: label,
-                              icon: icon,
-                              selected: state.filters.propertyType == type,
-                              onTap: () => notifier.applyFilters(
-                                (f) => f.copyWith(propertyType: type, clearPropertyType: type == null),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  height: 38,
+                  child: ListView(
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    scrollDirection: Axis.horizontal,
+                    children: [
+                      for (final (label, type, icon) in _categories)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: _CategoryChip(
+                            label: label,
+                            icon: icon,
+                            selected: state.filters.propertyType == type,
+                            onTap: () => notifier.applyFilters(
+                              (f) => f.copyWith(
+                                propertyType: type,
+                                clearPropertyType: type == null,
                               ),
                             ),
                           ),
-                      ],
-                    ),
+                        ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
           Positioned(
@@ -327,7 +454,8 @@ class _RentingMapScreenState extends ConsumerState<RentingMapScreen> {
             snap: true,
             snapSizes: const [_collapsedSize, _initialSize, _expandedSize],
             builder: (context, scrollController) => Material(
-              color: Colors.white,
+              color: sheetColor,
+              surfaceTintColor: Colors.transparent,
               elevation: 16,
               shadowColor: Colors.black38,
               borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
@@ -347,7 +475,7 @@ class _RentingMapScreenState extends ConsumerState<RentingMapScreen> {
                           width: 44,
                           height: 5,
                           decoration: BoxDecoration(
-                            color: Colors.grey.shade300,
+                            color: colors.outlineVariant,
                             borderRadius: BorderRadius.circular(3),
                           ),
                         ),
@@ -419,7 +547,10 @@ class _ExpandedSheetContent extends StatelessWidget {
   final Product? active;
   @override
   Widget build(BuildContext context) {
-    final heading = AppTypography.of(context).display(size: 20);
+    final colors = Theme.of(context).colorScheme;
+    final heading = AppTypography.of(context)
+        .display(size: 20)
+        .copyWith(color: colors.onSurface);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -432,10 +563,10 @@ class _ExpandedSheetContent extends StatelessWidget {
                 children: [
                   Text(
                     '${state.total} NEARBY RENTALS'.toUpperCase(),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w800,
-                      color: RentingColors.accentDark,
+                      color: colors.onSurfaceVariant,
                       letterSpacing: .6,
                     ),
                   ),
@@ -502,26 +633,33 @@ class _CollapsedSheetSummary extends StatelessWidget {
   final Product? active;
   final int total;
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              active != null ? shortUgx(active!.price) : 'Browse rentals',
-              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: RentingColors.ink),
-            ),
-            Text(
-              active?.district ?? '$total nearby · tap to open',
-              style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-            ),
-          ],
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                active != null ? shortUgx(active!.price) : 'Browse rentals',
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 15,
+                  color: colors.onSurface,
+                ),
+              ),
+              Text(
+                active?.district ?? '$total nearby · tap to open',
+                style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
+              ),
+            ],
+          ),
         ),
-      ),
-      const Icon(Icons.keyboard_arrow_up_rounded, color: RentingColors.accent),
-    ],
-  );
+        Icon(Icons.keyboard_arrow_up_rounded, color: colors.onSurfaceVariant),
+      ],
+    );
+  }
 }
 
 class _RoundIconButton extends StatelessWidget {
@@ -529,13 +667,11 @@ class _RoundIconButton extends StatelessWidget {
     required this.icon,
     required this.onTap,
     this.busy = false,
-    this.badge = 0,
     this.accent = false,
   });
   final IconData icon;
   final VoidCallback onTap;
   final bool busy;
-  final int badge;
   final bool accent;
   @override
   Widget build(BuildContext context) => Material(
@@ -549,22 +685,17 @@ class _RoundIconButton extends StatelessWidget {
       child: SizedBox(
         width: 44,
         height: 44,
-        child: Badge(
-          isLabelVisible: badge > 0,
-          backgroundColor: RentingColors.accent,
-          label: Text('$badge'),
-          child: Center(
-            child: busy
-                ? SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: accent ? Colors.white : RentingColors.accent,
-                    ),
-                  )
-                : Icon(icon, size: 20, color: accent ? Colors.white : RentingColors.ink),
-          ),
+        child: Center(
+          child: busy
+              ? SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: accent ? Colors.white : RentingColors.accent,
+                  ),
+                )
+              : Icon(icon, size: 20, color: accent ? Colors.white : RentingColors.ink),
         ),
       ),
     ),
