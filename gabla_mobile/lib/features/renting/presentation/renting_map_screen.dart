@@ -265,6 +265,10 @@ class _RentingMapScreenState extends ConsumerState<RentingMapScreen> {
       colors.primary.withValues(alpha: .07),
       colors.surface,
     );
+    final searchFill = Color.alphaBlend(
+      colors.onSurface.withValues(alpha: .07),
+      colors.surface,
+    );
     final searchBorder = OutlineInputBorder(
       borderRadius: BorderRadius.circular(10),
       borderSide: BorderSide.none,
@@ -354,7 +358,7 @@ class _RentingMapScreenState extends ConsumerState<RentingMapScreen> {
                               decoration: InputDecoration(
                                 isDense: true,
                                 filled: true,
-                                fillColor: colors.surfaceContainerHighest,
+                                fillColor: searchFill,
                                 border: searchBorder,
                                 enabledBorder: searchBorder,
                                 focusedBorder: searchBorder.copyWith(
