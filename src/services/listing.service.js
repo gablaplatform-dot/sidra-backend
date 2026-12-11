@@ -1,3 +1,4 @@
+import { coinSettings, rentalCategoryIds } from "./coinWallet.service.js";
 import { discoveryOrder } from "../domain/discoveryOrder.js";
 import { rankSearchResults } from "../domain/searchIntent.js";
 import { AppError } from "../utils/AppError.js";
@@ -763,11 +764,7 @@ export class ListingService {
   // Looks up the "Renting" ServiceCategory (created once via scripts/create-renting-category.mjs)
   // and its subtree, so the search below still works if it's ever given child categories later.
   async _rentingCategoryIds() {
-    if (!this._rentingCategoryIdsCache) {
-      const root = await prisma.serviceCategory.findFirst({ where: { name: "Renting" }, select: { id: true } });
-      this._rentingCategoryIdsCache = root ? await this._expandServiceCategoryIds(root.id) : [];
-    }
-    return this._rentingCategoryIdsCache;
+    return rentalCategoryIds(prisma);
   }
 
   // Dedicated search for the Renting module. Houses are listings, not providers - one agent can
@@ -846,7 +843,7 @@ export class ListingService {
     const start = (normalizedPage - 1) * normalizedLimit;
     const pageItems = sorted
       .slice(start, start + normalizedLimit)
-      .map(({ item, distanceKm }) => this._toDto(item, item.provider, distanceKm ?? undefined));
+      .map(({ item, distanceKm }) => ({ ...this._toDto(item, item.provider, distanceKm ?? undefined), isRental: true }));
 
     return {
       items: pageItems,
@@ -1197,7 +1194,32 @@ export class ListingService {
     return { items: rows.map((r) => this._toDto(r, r.provider)), total: rows.length };
   }
 
-  async getPublicListing({ listingId }) {
+  _rentalSummary(item) {
+    const customFields = Object.fromEntries(
+      ["propertyType", "bedrooms", "bathrooms", "furnished", "neighbourhood"]
+        .filter((key) => item.customFields?.[key] !== undefined)
+        .map((key) => [key, item.customFields[key]])
+    );
+    const round = (coordinate) => coordinate == null ? null : Math.round(coordinate * 1000) / 1000;
+    return {
+      ...item, isRental: true, description: null, address: null, customFields,
+      lat: round(item.lat), lng: round(item.lng),
+      media: { imageUrl: item.media?.imageUrl ?? item.media?.gallery?.[0] ?? null, gallery: [] },
+      booking: null, items: [], availability: {}
+    };
+  }
+
+  async publicCoinPreviews(result) {
+    if (!result.items?.some((item) => item.type === "service")) return result;
+    const [categories, config] = await Promise.all([this._rentingCategoryIds(), coinSettings(prisma)]);
+    if (!config.rentalPreviewCoins) return result;
+    return {
+      ...result,
+      items: result.items.map((item) => categories.includes(item.serviceCategoryId) ? this._rentalSummary(item) : item)
+    };
+  }
+
+  async getPublicListing({ listingId, viewerId }) {
     if (!listingId) {
       throw new AppError({ message: "Invalid listingId", statusCode: 400, code: "INVALID_LISTING_ID" });
     }
@@ -1207,6 +1229,7 @@ export class ListingService {
         provider: {
           select: {
             id: true,
+            userId: true,
             businessName: true,
             isApproved: true,
             moderationStatus: true,
@@ -1233,7 +1256,15 @@ export class ListingService {
     const productCount = await prisma.serviceProduct.count({
       where: { providerId: listing.providerId, status: "approved", type: listing.type }
     });
-    return this._toDto(listing, { ...listing.provider, productCount });
+    const isRental = listing.type === "service" && (await this._rentingCategoryIds()).includes(listing.serviceCategoryId);
+    const result = { ...this._toDto(listing, { ...listing.provider, productCount }), isRental };
+    if (!isRental || viewerId === listing.provider.userId) return result;
+    const config = await coinSettings(prisma);
+    if (!config.rentalPreviewCoins) return result;
+    const access = viewerId && await prisma.rentalPreview.findUnique({
+      where: { userId_listingId: { userId: viewerId, listingId } }
+    });
+    return access ? result : this._rentalSummary(result);
   }
 
   // "Similar products": same leaf category first, widening to its siblings, ranked so the first few

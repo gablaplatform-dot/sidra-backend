@@ -37,6 +37,8 @@ model User {
   transactions   Transaction[]
   rideTrips      RideTrip[]
   deviceTokens   DeviceToken[]
+  coinWallet CoinWallet?
+  rentalPreviews RentalPreview[]
   contactUnlocks ContactUnlock[]
   favorites      Favorite[]
   reviews        Review[]
@@ -342,6 +344,7 @@ model ServiceProduct {
   productCategory ProductCategory? @relation(fields: [productCategoryId], references: [id], onDelete: SetNull)
   serviceCategory ServiceCategory? @relation(fields: [serviceCategoryId], references: [id], onDelete: SetNull)
   shopCategory ShopCategory? @relation(fields: [shopCategoryId], references: [id], onDelete: SetNull)
+  rentalPreviews RentalPreview[]
   bookings ServiceBooking[]
   orderItems OrderItem[]
   favorites  Favorite[]
@@ -405,6 +408,9 @@ model ProviderInvitation {
 
 model AdminSettings {
   id                   String   @id @default(cuid())
+  coinRateUgx           Int      @default(0)
+  starterCoins          Int      @default(20)
+  rentalPreviewCoins    Int      @default(1)
   enableSubscription    Boolean  @default(true)
   enableContactFee      Boolean  @default(true)
   enableWallet          Boolean  @default(true)
@@ -622,6 +628,7 @@ model Transaction {
   netAmount  Decimal          @default(0.00)
   metadata   Json             @default("{}")
   reference  String?
+  coinSettledAt DateTime?
   createdAt  DateTime         @default(now())
   updatedAt  DateTime         @updatedAt
 
@@ -638,7 +645,30 @@ model Transaction {
   @@index([type])
   @@index([status])
   @@index([reference])
+  @@index([type, coinSettledAt])
   @@map("transactions")
+}
+
+model CoinWallet {
+  userId  String @id
+  balance Int
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("coin_wallets")
+}
+
+model RentalPreview {
+  userId    String
+  listingId String
+  coins     Int
+  createdAt DateTime @default(now())
+
+  user    User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  listing ServiceProduct @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@id([userId, listingId])
+  @@map("rental_previews")
 }
 
 model Wallet {

@@ -4,6 +4,7 @@ import { AppError } from "../utils/AppError.js";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../config/db.js";
 import { env } from "../config/env.js";
+import { CoinWalletService, COIN_TOPUP, coinWithdrawalAmount } from "./coinWallet.service.js";
 import { WalletService } from "./wallet.service.js";
 import { TransactionService } from "./transaction.service.js";
 import { MobileMoneyService, isAmbiguousPayoutError } from "./mobileMoney.service.js";
@@ -23,6 +24,7 @@ export class PaymentService {
     rideDriverWalletService = new RideDriverWalletService(),
     orderNotificationService = new OrderNotificationService()
   } = {}) {
+    this.coinWallet = new CoinWalletService();
     this.walletService = walletService;
     this.transactionService = transactionService;
     this.mobileMoneyService = mobileMoneyService;
@@ -67,6 +69,14 @@ export class PaymentService {
     };
   }
 
+  beginCoinTopup(input) {
+    return this.coinWallet.beginTopup({
+      ...input,
+      gateway: this.mobileMoneyService,
+      callbacks: this.mobileMoneyCallbackUrls()
+    });
+  }
+
   async getMyWallet({ actorUserId }) {
     const provider = await prisma.provider.findUnique({ where: { userId: actorUserId } });
     if (!provider) {
@@ -95,7 +105,7 @@ export class PaymentService {
     if (!transaction) {
       throw new AppError({ message: "Transaction not found", statusCode: 404, code: "TRANSACTION_NOT_FOUND" });
     }
-    const result = { id: transaction.id, type: transaction.type, status: transaction.status, amount: transaction.amount.toString() };
+    const result = { id: transaction.id, type: transaction.type, status: transaction.type === COIN_TOPUP && transaction.metadata?.refundDue ? "review" : transaction.status, amount: transaction.amount.toString() };
     if (transaction.type === "contact_unlock" && transaction.status === "succeeded") {
       const provider = await prisma.provider.findUnique({ where: { id: transaction.providerId } });
       if (provider) {
@@ -580,8 +590,8 @@ export class PaymentService {
   // Called from the mobile money webhook once a deposit actually completes. Credits the
   // provider's wallet for a purchase (plus the platform wallet for its cut), or the platform
   // wallet outright for a contact unlock.
-  assertEventWebhook(transaction, verified) {
-    if (transaction.type === "event_ticket" && !verified) {
+  assertProtectedWebhook(transaction, verified) {
+    if (["event_ticket", COIN_TOPUP].includes(transaction.type) && !verified) {
       throw new AppError({ message: "Forbidden", statusCode: 403, code: "WEBHOOK_FORBIDDEN" });
     }
   }
@@ -603,7 +613,7 @@ export class PaymentService {
       if (!transaction) {
         return { ok: false, reason: "unknown_reference" };
       }
-      this.assertEventWebhook(transaction, verified);
+      this.assertProtectedWebhook(transaction, verified);
       // A payment the gateway later confirms still counts after we marked it failed (a timeout can fail a
       // request that the gateway had in fact accepted), so "failed" is a valid state to succeed from.
       if (transaction.status !== "pending" && transaction.status !== "failed") {
@@ -631,6 +641,14 @@ export class PaymentService {
       // to check when MOBILE_MONEY_ENFORCE_AMOUNT=true: until we've seen what the gateway reports for a real payment
       // (the figure may include its own charges), holding on it could park every genuine payment.
       const reportedAmount = Number(payload.amount ?? payload.amount_paid ?? payload.paid_amount);
+      if (transaction.type === COIN_TOPUP) {
+        const credited = await this.coinWallet.settleTopup(tx, transaction, reportedAmount);
+        if (credited) {
+          await this.walletService.creditBalance({ providerId: null, amountDec: transaction.amount, session: tx });
+          await tx.transaction.update({ where: { id: transaction.id }, data: { coinSettledAt: new Date() } });
+        }
+        return { ok: true, transactionId: transaction.id, type: transaction.type, held: !credited };
+      }
       if (Number.isFinite(reportedAmount) && reportedAmount > 0 && Math.round(reportedAmount) !== Math.round(Number(transaction.amount))) {
         if (process.env.MOBILE_MONEY_ENFORCE_AMOUNT === "true" || transaction.type === "event_ticket") {
           if (transaction.type === "event_ticket") {
@@ -858,7 +876,7 @@ export class PaymentService {
     if (!transaction) {
       return { ok: false, reason: "unknown_reference" };
     }
-    this.assertEventWebhook(transaction, verified);
+    this.assertProtectedWebhook(transaction, verified);
     if (transaction.status !== "pending") {
       return { ok: true, reason: "already_processed" };
     }
@@ -1168,31 +1186,44 @@ export class PaymentService {
   // goes to the provider). "Available" nets out prior platform withdrawals tagged to that type,
   // so a type can't be withdrawn against twice, and is capped at the real wallet balance so a
   // bookkeeping mismatch can never let anyone withdraw more than physically exists.
-  async getPlatformRevenueByType() {
+  async getPlatformRevenueByType(session = prisma) {
     const REVENUE_TYPES = [
       { type: "contact_unlock", field: "netAmount" },
       { type: "subscription", field: "netAmount" },
       { type: "purchase", field: "fee" },
       { type: "bus_ticket", field: "fee" },
-      { type: "service_booking", field: "fee" }
+      { type: "service_booking", field: "fee" },
+      { type: COIN_TOPUP, field: "netAmount" }
     ];
 
     const [aggregates, platformWithdrawals, wallet] = await Promise.all([
       Promise.all(
         REVENUE_TYPES.map(({ type, field }) =>
-          prisma.transaction.aggregate({ where: { type, status: "succeeded", NOT: { reference: { startsWith: "bus-demo-" } } }, _sum: { [field]: true } })
+          session.transaction.aggregate({
+            where: {
+              type, status: "succeeded",
+              OR: [{ reference: null }, { NOT: { reference: { startsWith: "bus-demo-" } } }],
+              ...(type === COIN_TOPUP ? { coinSettledAt: { not: null } } : {})
+            },
+            _sum: { [field]: true }
+          })
         )
       ),
-      prisma.transaction.findMany({ where: { type: "platform_withdrawal", status: "succeeded" }, select: { amount: true, metadata: true } }),
-      this.walletService.ensureWallet({ providerId: null })
+      session.transaction.findMany({ where: { type: "platform_withdrawal", status: { in: ["pending", "succeeded"] } }, select: { status: true, amount: true, metadata: true } }),
+      this.walletService.ensureWallet({ providerId: null, session })
     ]);
 
     const withdrawnCentsByType = new Map();
-    for (const w of platformWithdrawals) {
-      const sourceType = w.metadata?.sourceType;
-      if (!sourceType) continue;
-      const cents = parseMoneyToCents(w.amount);
-      withdrawnCentsByType.set(sourceType, (withdrawnCentsByType.get(sourceType) ?? 0n) + cents);
+    const reservedCentsByType = new Map();
+    for (const withdrawal of platformWithdrawals) {
+      const target = withdrawal.status === "pending" ? reservedCentsByType : withdrawnCentsByType;
+      const source = withdrawal.metadata?.sourceType;
+      const coinCents = parseMoneyToCents(coinWithdrawalAmount(withdrawal));
+      target.set(COIN_TOPUP, (target.get(COIN_TOPUP) ?? 0n) + coinCents);
+      if (source && source !== COIN_TOPUP) {
+        const cents = parseMoneyToCents(withdrawal.amount);
+        target.set(source, (target.get(source) ?? 0n) + cents);
+      }
     }
 
     const balanceCents = parseMoneyToCents(wallet.balance);
@@ -1201,13 +1232,15 @@ export class PaymentService {
       const sumValue = aggregates[index]._sum[field];
       const earnedCents = sumValue ? parseMoneyToCents(sumValue) : 0n;
       const withdrawnCents = withdrawnCentsByType.get(type) ?? 0n;
-      let availableCents = earnedCents - withdrawnCents;
+      const reservedCents = reservedCentsByType.get(type) ?? 0n;
+      let availableCents = earnedCents - withdrawnCents - reservedCents;
       if (availableCents < 0n) availableCents = 0n;
       if (availableCents > balanceCents) availableCents = balanceCents;
       return {
         type,
         earned: centsToDecimal(earnedCents).toString(),
         withdrawn: centsToDecimal(withdrawnCents).toString(),
+        reserved: centsToDecimal(reservedCents).toString(),
         available: centsToDecimal(availableCents).toString()
       };
     });
@@ -1225,25 +1258,34 @@ export class PaymentService {
     }
 
     const normalizedType = type ? String(type).toLowerCase() : null;
-    if (normalizedType && !["contact_unlock", "subscription", "purchase", "bus_ticket", "service_booking"].includes(normalizedType)) {
+    if (normalizedType && !["contact_unlock", "subscription", "purchase", "bus_ticket", "service_booking", COIN_TOPUP].includes(normalizedType)) {
       throw new AppError({ message: "Invalid type", statusCode: 400, code: "INVALID_TYPE" });
     }
 
-    const revenue = await this.getPlatformRevenueByType();
-    const capDec = normalizedType ? revenue.byType.find((r) => r.type === normalizedType)?.available ?? "0.00" : revenue.balance;
-    const capCents = parseMoneyToCents(capDec);
-    if (amountCents > capCents) {
-      throw new AppError({
-        message: normalizedType ? "Amount exceeds available balance for this revenue type" : "Amount exceeds wallet balance",
-        statusCode: 409,
-        code: "INSUFFICIENT_FUNDS",
-        details: { available: capDec }
-      });
-    }
-
     const amountDec = centsToDecimal(amountCents);
-
+    const reference = `platform-withdraw-${crypto.randomUUID()}`;
     const transactionId = await prisma.$transaction(async (tx) => {
+      const revenue = await this.getPlatformRevenueByType(tx);
+      const balance = parseMoneyToCents(revenue.balance);
+      const coinBalance = parseMoneyToCents(revenue.byType.find((row) => row.type === COIN_TOPUP).available);
+      const generalBalance = balance - coinBalance;
+      const typeBalance = normalizedType
+        ? parseMoneyToCents(revenue.byType.find((row) => row.type === normalizedType)?.available ?? 0)
+        : balance;
+      const cap = normalizedType && normalizedType !== COIN_TOPUP && typeBalance > generalBalance
+        ? generalBalance : typeBalance;
+      if (amountCents > cap) {
+        throw new AppError({
+          message: "Amount exceeds the available balance for this withdrawal.",
+          statusCode: 409, code: "INSUFFICIENT_FUNDS", details: { available: centsToDecimal(cap).toString() }
+        });
+      }
+      const coinCents = normalizedType === COIN_TOPUP
+        ? amountCents
+        : !normalizedType && amountCents > generalBalance ? amountCents - generalBalance : 0n;
+      if (coinCents > 0n && amountCents % 100n !== 0n) {
+        throw new AppError({ message: "Enter a whole UGX amount for a coin-funded withdrawal.", statusCode: 400, code: "INVALID_AMOUNT" });
+      }
       const wallet = await this.walletService.debitBalance({ providerId: null, amountDec, session: tx });
       if (!wallet) {
         throw new AppError({ message: "Insufficient funds", statusCode: 409, code: "INSUFFICIENT_FUNDS" });
@@ -1257,7 +1299,11 @@ export class PaymentService {
           fee: centsToDecimal(0n),
           netAmount: amountDec,
           status: "pending",
-          metadata: { sourceType: normalizedType, phone, note: note ?? null, initiatedBy: adminUserId }
+          reference,
+          metadata: {
+            sourceType: normalizedType, phone, note: note ?? null, initiatedBy: adminUserId,
+            coinAmount: centsToDecimal(coinCents).toString()
+          }
         }
       });
       return transaction.id;
@@ -1267,7 +1313,7 @@ export class PaymentService {
       await this.mobileMoneyService.initiateWithdrawal({
         amount: amountDec,
         phone,
-        reference: `platform-withdraw-${transactionId}`,
+        reference,
         userId: "platform"
       });
     } catch (payoutError) {

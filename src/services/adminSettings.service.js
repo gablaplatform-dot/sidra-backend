@@ -38,6 +38,9 @@ export class AdminSettingsService {
 
   async updateGlobal(patch) {
     const update = {};
+    for (const key of ["coinRateUgx", "starterCoins", "rentalPreviewCoins"]) {
+      if (patch[key] !== undefined) update[key] = patch[key];
+    }
     if (patch.enableSubscription !== undefined) update.enableSubscription = Boolean(patch.enableSubscription);
     if (patch.enableContactFee !== undefined) update.enableContactFee = Boolean(patch.enableContactFee);
     if (patch.enableWallet !== undefined) update.enableWallet = Boolean(patch.enableWallet);
@@ -169,6 +172,9 @@ export class AdminSettingsService {
   toGlobalDto(doc) {
     return {
       id: doc.id,
+      coinRateUgx: doc.coinRateUgx,
+      starterCoins: doc.starterCoins,
+      rentalPreviewCoins: doc.rentalPreviewCoins,
       enableSubscription: Boolean(doc.enableSubscription),
       enableContactFee: Boolean(doc.enableContactFee),
       enableWallet: Boolean(doc.enableWallet),

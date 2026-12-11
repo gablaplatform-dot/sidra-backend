@@ -55,7 +55,7 @@ export class ListingController {
         providerId: req.params.providerId,
         ...req.query
       });
-      res.status(200).json({ data: result });
+      res.status(200).json({ data: await this.listingService.publicCoinPreviews(result) });
     } catch (e) {
       next(e);
     }
@@ -64,7 +64,7 @@ export class ListingController {
   publicList = async (req, res, next) => {
     try {
       const result = await this.listingService.publicList(req.query);
-      res.status(200).json({ data: result });
+      res.status(200).json({ data: await this.listingService.publicCoinPreviews(result) });
     } catch (e) {
       next(e);
     }
@@ -72,7 +72,7 @@ export class ListingController {
 
   nearbyMap = async (req, res, next) => {
     try {
-      res.status(200).json({ data: await this.listingService.nearbyMap(req.query) });
+      res.status(200).json({ data: await this.listingService.publicCoinPreviews(await this.listingService.nearbyMap(req.query)) });
     } catch (e) {
       next(e);
     }
@@ -94,7 +94,7 @@ export class ListingController {
         ...rest,
         amenities: amenities === undefined ? undefined : String(amenities).split(",").map((s) => s.trim()).filter(Boolean)
       });
-      res.status(200).json({ data: result });
+      res.status(200).json({ data: await this.listingService.publicCoinPreviews(result) });
     } catch (e) {
       next(e);
     }
@@ -103,7 +103,7 @@ export class ListingController {
   similar = async (req, res, next) => {
     try {
       const result = await this.listingService.similar({ listingId: req.params.listingId, limit: req.query.limit });
-      res.status(200).json({ data: result });
+      res.status(200).json({ data: await this.listingService.publicCoinPreviews(result) });
     } catch (e) {
       next(e);
     }
@@ -111,7 +111,8 @@ export class ListingController {
 
   getPublicListing = async (req, res, next) => {
     try {
-      const result = await this.listingService.getPublicListing({ listingId: req.params.listingId });
+      const result = await this.listingService.getPublicListing({ listingId: req.params.listingId, viewerId: req.user?.id });
+      if (result.isRental) res.set("Cache-Control", "private, no-store");
       res.status(200).json({ data: result });
     } catch (e) {
       next(e);
@@ -121,7 +122,7 @@ export class ListingController {
   listNewArrivals = async (req, res, next) => {
     try {
       const result = await this.listingService.listNewArrivals(req.query);
-      res.status(200).json({ data: result });
+      res.status(200).json({ data: await this.listingService.publicCoinPreviews(result) });
     } catch (e) {
       next(e);
     }
@@ -130,7 +131,7 @@ export class ListingController {
   listBestSellers = async (req, res, next) => {
     try {
       const result = await this.listingService.listBestSellers(req.query);
-      res.status(200).json({ data: result });
+      res.status(200).json({ data: await this.listingService.publicCoinPreviews(result) });
     } catch (e) {
       next(e);
     }
@@ -139,7 +140,7 @@ export class ListingController {
   listFeatured = async (req, res, next) => {
     try {
       const result = await this.listingService.listFeatured(req.query);
-      res.status(200).json({ data: result });
+      res.status(200).json({ data: await this.listingService.publicCoinPreviews(result) });
     } catch (e) {
       next(e);
     }

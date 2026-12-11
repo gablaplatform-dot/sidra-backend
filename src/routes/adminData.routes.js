@@ -176,6 +176,12 @@ export const buildAdminDataRoutes = ({ adminController }) => {
     adminController.listTransactions
   );
   router.get("/platform-wallet", requirePermission("wallets"), adminController.getPlatformWallet);
+  router.get(
+    "/platform-wallet/coin-recharges",
+    requirePermission("wallets"),
+    validate(Joi.object({ days: Joi.number().integer().valid(7, 30, 90).default(30) }), "query"),
+    adminController.getCoinRechargeReport
+  );
   router.get("/platform-wallet/revenue-by-type", requirePermission("wallets"), adminController.getPlatformRevenueByType);
   router.get(
     "/platform-wallet/transactions",
@@ -183,7 +189,7 @@ export const buildAdminDataRoutes = ({ adminController }) => {
     validate(
       Joi.object({
         type: Joi.string().valid(...Object.values(TransactionType)).optional(),
-        status: Joi.string().valid(...Object.values(TransactionStatus), "completed").optional(),
+        status: Joi.string().valid(...Object.values(TransactionStatus), "completed", "review").optional(),
         from: Joi.date().iso().optional(),
         to: Joi.date().iso().optional(),
         sort: Joi.string().valid("newest", "oldest", "amount").optional(),
@@ -201,7 +207,7 @@ export const buildAdminDataRoutes = ({ adminController }) => {
       Joi.object({
         amount: Joi.alternatives().try(Joi.number().min(0), Joi.string().pattern(/^\d+(\.\d{1,2})?$/)).required(),
         phone: Joi.string().trim().min(6).max(20).required(),
-        type: Joi.string().valid("contact_unlock", "subscription", "purchase", "bus_ticket", "service_booking").optional(),
+        type: Joi.string().valid("contact_unlock", "subscription", "purchase", "bus_ticket", "service_booking", "coin_topup").optional(),
         note: Joi.string().trim().max(2000).allow(null).optional()
       })
     ),
