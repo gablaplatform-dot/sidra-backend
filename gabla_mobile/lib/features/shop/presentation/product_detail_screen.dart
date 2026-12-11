@@ -16,6 +16,7 @@ import '../application/commerce_providers.dart';
 import '../domain/product.dart';
 import 'commerce_widgets.dart';
 import 'product_gallery.dart';
+import 'listing_detail_shimmer.dart';
 import 'product_layout.dart';
 
 final similarProductsProvider = FutureProvider.family<List<Product>, String>(
@@ -70,22 +71,20 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
     final tree =
         ref.watch(p?.type == 'service' ? serviceTreeProvider : productTreeProvider).valueOrNull ??
         [];
-    if (p == null)
+    if (fetched.isLoading && p?.isRental != true) {
+      return const ListingDetailShimmer();
+    }
+    if (p == null) {
       return Scaffold(
         appBar: const CommerceAppBar(title: 'The details'),
-        body: fetched.hasError
-            ? CommerceEmpty(
-                title: 'This find couldn’t be loaded',
-                message: '${fetched.error}',
-                action: 'Try again',
-                onAction: () =>
-                    ref.invalidate(productDetailProvider(widget.listingId)),
-              )
-            : const Padding(
-                padding: EdgeInsets.all(20),
-                child: CommerceLoading(),
-              ),
+        body: CommerceEmpty(
+          title: 'This find couldn’t be loaded',
+          message: '${fetched.error}',
+          action: 'Try again',
+          onAction: () => ref.invalidate(productDetailProvider(widget.listingId)),
+        ),
       );
+    }
     final node = findShopNode(tree, p.categoryId);
     final fields = (node?['effectiveListingFields'] as List? ?? []).cast<Map>();
     final similar = ref.watch(similarProductsProvider(p.id));
@@ -108,23 +107,26 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
     }
 
     if (p.type == 'service') {
-      final detail = _ServiceDetailBody(
+      Widget detail([Widget? feedback]) => _ServiceDetailBody(
         product: p,
         busy: fetched.isLoading,
         categoryName: node?['name']?.toString(),
         fields: fields,
         heroTag: widget.heroTag,
         onPrimary: primary,
+        headerFeedback: feedback,
       );
       return p.isRental
           ? RentalPreviewGate(
               key: ValueKey(p.id),
               listingId: p.id,
               name: p.name,
-              child: detail,
+              builder: detail,
+              detailsLoading: fetched.isLoading,
+              detailsFailed: fetched.hasError,
               onOpened: () => ref.invalidate(productDetailProvider(p.id)),
             )
-          : detail;
+          : detail();
     }
 
     final title = CommerceTitle(
@@ -405,6 +407,7 @@ class _ServiceDetailBody extends ConsumerStatefulWidget {
     required this.heroTag,
     required this.onPrimary,
     this.fields = const [],
+    this.headerFeedback,
   });
   final Product product;
   final bool busy;
@@ -412,6 +415,7 @@ class _ServiceDetailBody extends ConsumerStatefulWidget {
   final Object? heroTag;
   final VoidCallback onPrimary;
   final List<Map> fields;
+  final Widget? headerFeedback;
   @override
   ConsumerState<_ServiceDetailBody> createState() => _ServiceDetailBodyState();
 }
@@ -478,6 +482,7 @@ class _ServiceDetailBodyState extends ConsumerState<_ServiceDetailBody> {
                     tooltip: 'Back',
                   ),
                   const Spacer(),
+                  if (widget.headerFeedback case final feedback?) feedback,
                   _circleIcon(
                     Icons.ios_share_outlined,
                     () => shareGablaItem(
