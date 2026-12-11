@@ -15,6 +15,7 @@ class Product {
     this.originalPrice,
     this.discountPercent,
     this.isNew = false,
+    this.isRental = false,
     this.soldCount = 0,
     this.description,
     this.distanceKm,
@@ -68,6 +69,7 @@ class Product {
       originalPrice: asNum(json['originalPrice'])?.toDouble(),
       discountPercent: asInt(json['discountPercent']),
       isNew: json['isNew'] as bool? ?? false,
+      isRental: json['isRental'] == true,
       soldCount: asInt(json['soldCount']) ?? 0,
       description: json['description'] as String?,
       distanceKm: asNum(json['distanceKm'])?.toDouble(),
@@ -95,6 +97,7 @@ class Product {
   }
 
   final String type;
+  final bool isRental;
   final String? categoryId, district;
   final DateTime? createdAt;
   final Map<String, dynamic> customFields;

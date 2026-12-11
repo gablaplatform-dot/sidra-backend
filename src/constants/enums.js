@@ -66,7 +66,8 @@ export const TransactionType = Object.freeze({
   CART_PURCHASE: "cart_purchase",
   RIDE_TRIP: "ride_trip",
   BUS_TICKET: "bus_ticket",
-  SERVICE_BOOKING: "service_booking"
+  SERVICE_BOOKING: "service_booking",
+  COIN_TOPUP: "coin_topup"
 });
 
 export const TransactionStatus = Object.freeze({

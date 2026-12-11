@@ -3,7 +3,7 @@ import Joi from "joi";
 
 import { boundedAnswers } from "../utils/validators.js";
 import { validate } from "../middlewares/validate.middleware.js";
-import { requireAuth } from "../middlewares/auth.middleware.js";
+import { optionalAuth, requireAuth } from "../middlewares/auth.middleware.js";
 import { Roles, ServiceProductType } from "../constants/enums.js";
 import { UGANDA_DISTRICTS } from "../constants/ugandaDistricts.js";
 
@@ -192,6 +192,7 @@ export const buildListingRoutes = ({ listingController }) => {
   router.get(
     "/:listingId",
     validate(Joi.object({ listingId: id.required() }), "params"),
+    optionalAuth(),
     listingController.getPublicListing
   );
 

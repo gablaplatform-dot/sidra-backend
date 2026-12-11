@@ -17,6 +17,7 @@ import 'package:go_router/go_router.dart';
 import '../network/network_providers.dart';
 import '../../features/auth/application/session_controller.dart';
 import '../../features/auth/presentation/login_screen.dart';
+import '../../features/coins/coin_wallet.dart';
 import '../../features/auth/presentation/welcome_screen.dart';
 import '../../features/bus/application/bus_providers.dart';
 import '../../features/bus/presentation/bus_home_screen.dart';
@@ -303,6 +304,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/profile/promotion-new',
         builder: (c, s) => GablaFormSurface(child: const PromotionCreateScreen()),
+      ),
+      GoRoute(
+        path: coinWalletPath,
+        builder: (c, s) => const CoinWalletScreen(),
       ),
       GoRoute(
         path: '/profile/products',

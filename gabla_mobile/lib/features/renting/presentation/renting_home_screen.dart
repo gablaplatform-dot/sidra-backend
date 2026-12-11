@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/font_group.dart';
+import '../../coins/coin_wallet.dart';
 import '../../ride/data/device_location_service.dart';
 import '../../shop/presentation/commerce_widgets.dart' show CommerceEmpty, CommerceLoading;
 import '../application/renting_providers.dart';
@@ -78,6 +79,7 @@ class _RentingHomeScreenState extends ConsumerState<RentingHomeScreen> {
         surfaceTintColor: RentingColors.cream,
         title: const Text('Renting'),
         actions: [
+          const CoinBalance(),
           IconButton(
             tooltip: 'Map view',
             onPressed: () => context.push('/services/renting'),

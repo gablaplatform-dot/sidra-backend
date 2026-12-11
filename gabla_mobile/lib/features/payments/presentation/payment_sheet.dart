@@ -14,6 +14,8 @@ Future<bool?> showCommercePayment(
   required double amount,
   required String title,
   String? providerId,
+  Map<String, Object?> extraBody = const {},
+  String? waitingCloseLabel,
 }) => showModalBottomSheet<bool>(
   context: context,
   isScrollControlled: true,
@@ -27,6 +29,8 @@ Future<bool?> showCommercePayment(
       amount: amount,
       title: title,
       providerId: providerId,
+      extraBody: extraBody,
+      waitingCloseLabel: waitingCloseLabel,
     ),
   ),
 );
@@ -38,10 +42,14 @@ class PaymentSheet extends ConsumerStatefulWidget {
     required this.amount,
     required this.title,
     this.providerId,
+    this.extraBody = const {},
+    this.waitingCloseLabel,
   });
   final String endpoint, title;
   final double amount;
   final String? providerId;
+  final Map<String, Object?> extraBody;
+  final String? waitingCloseLabel;
   @override
   ConsumerState<PaymentSheet> createState() => _PaymentSheetState();
 }
@@ -83,6 +91,7 @@ class _PaymentSheetState extends ConsumerState<PaymentSheet> {
           .post<Map<String, dynamic>>(
             widget.endpoint,
             body: {
+              ...widget.extraBody,
               'phone': _phone.text.trim(),
               if (widget.providerId != null) 'providerId': widget.providerId,
             },
@@ -125,7 +134,11 @@ class _PaymentSheetState extends ConsumerState<PaymentSheet> {
         if (mounted) setState(() => _stage = 'succeeded');
         return;
       }
-      if (data['status'] == 'failed') {
+      if (data['status'] == 'review') {
+        setState(() => _stage = 'review');
+        return;
+      }
+      if (data['status'] == 'failed' || data['status'] == 'refunded') {
         setState(() => _stage = 'failed');
         return;
       }
@@ -155,6 +168,7 @@ class _PaymentSheetState extends ConsumerState<PaymentSheet> {
           'waiting' => 'Check your phone',
           'succeeded' => 'Payment confirmed',
           'failed' => 'Payment failed',
+          'review' => 'Payment under review',
           'timeout' => 'Still waiting for confirmation',
           _ => widget.title,
         }),
@@ -212,19 +226,22 @@ class _PaymentSheetState extends ConsumerState<PaymentSheet> {
             },
             child: const Text('Check payment again'),
           ),
+        ] else if (_stage == 'review') ...[
+          const Text('Check the transaction in your wallet before making another payment.'),
         ] else ...[
           const Text('Your payment was not completed. You can try again.'),
-          FilledButton(
-            onPressed: () => setState(() => _stage = 'form'),
-            child: const Text('Try again'),
-          ),
+          if (widget.extraBody.isEmpty)
+            FilledButton(
+              onPressed: () => setState(() => _stage = 'form'),
+              child: const Text('Try again'),
+            ),
         ],
         const SizedBox(height: 10),
         TextButton(
           onPressed: () => Navigator.pop(context, _stage == 'succeeded'),
           child: Text(
             _stage == 'waiting'
-                ? 'Close · check again from your orders'
+                ? widget.waitingCloseLabel ?? 'Close · check again from your orders'
                 : 'Close',
           ),
         ),

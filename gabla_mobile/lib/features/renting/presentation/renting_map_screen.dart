@@ -9,6 +9,7 @@ import '../../../core/theme/font_group.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../nearby/presentation/nearby_map.dart'
     show googleMapsConfiguredProvider;
+import '../../coins/coin_wallet.dart';
 import '../../ride/data/device_location_service.dart';
 import '../../shop/domain/product.dart';
 import '../application/renting_providers.dart';
@@ -596,6 +597,8 @@ class _ExpandedSheetContent extends StatelessWidget {
                 ],
               ),
             ),
+            const CoinBalance(),
+            const SizedBox(width: 4),
             Material(
               color: RentingColors.ink,
               borderRadius: BorderRadius.circular(999),

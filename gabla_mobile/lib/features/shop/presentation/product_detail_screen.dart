@@ -8,6 +8,7 @@ import '../../../core/utils/money.dart';
 import '../../../core/widgets/page_band.dart';
 import '../../../core/motion/design_transitions.dart';
 import '../../cart/application/cart_controller.dart';
+import '../../coins/rental_preview_gate.dart';
 import '../../provider/presentation/provider_contact_panel.dart';
 import '../../renting/listing_role.dart';
 import '../application/shop_providers.dart';
@@ -107,7 +108,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
     }
 
     if (p.type == 'service') {
-      return _ServiceDetailBody(
+      final detail = _ServiceDetailBody(
         product: p,
         busy: fetched.isLoading,
         categoryName: node?['name']?.toString(),
@@ -115,6 +116,15 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
         heroTag: widget.heroTag,
         onPrimary: primary,
       );
+      return p.isRental
+          ? RentalPreviewGate(
+              key: ValueKey(p.id),
+              listingId: p.id,
+              name: p.name,
+              child: detail,
+              onOpened: () => ref.invalidate(productDetailProvider(p.id)),
+            )
+          : detail;
     }
 
     final title = CommerceTitle(

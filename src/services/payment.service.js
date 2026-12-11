@@ -4,6 +4,7 @@ import { AppError } from "../utils/AppError.js";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../config/db.js";
 import { env } from "../config/env.js";
+import { CoinWalletService, COIN_TOPUP } from "./coinWallet.service.js";
 import { WalletService } from "./wallet.service.js";
 import { TransactionService } from "./transaction.service.js";
 import { MobileMoneyService, isAmbiguousPayoutError } from "./mobileMoney.service.js";
@@ -23,6 +24,7 @@ export class PaymentService {
     rideDriverWalletService = new RideDriverWalletService(),
     orderNotificationService = new OrderNotificationService()
   } = {}) {
+    this.coinWallet = new CoinWalletService();
     this.walletService = walletService;
     this.transactionService = transactionService;
     this.mobileMoneyService = mobileMoneyService;
@@ -67,6 +69,14 @@ export class PaymentService {
     };
   }
 
+  beginCoinTopup(input) {
+    return this.coinWallet.beginTopup({
+      ...input,
+      gateway: this.mobileMoneyService,
+      callbacks: this.mobileMoneyCallbackUrls()
+    });
+  }
+
   async getMyWallet({ actorUserId }) {
     const provider = await prisma.provider.findUnique({ where: { userId: actorUserId } });
     if (!provider) {
@@ -95,7 +105,7 @@ export class PaymentService {
     if (!transaction) {
       throw new AppError({ message: "Transaction not found", statusCode: 404, code: "TRANSACTION_NOT_FOUND" });
     }
-    const result = { id: transaction.id, type: transaction.type, status: transaction.status, amount: transaction.amount.toString() };
+    const result = { id: transaction.id, type: transaction.type, status: transaction.type === COIN_TOPUP && transaction.metadata?.refundDue ? "review" : transaction.status, amount: transaction.amount.toString() };
     if (transaction.type === "contact_unlock" && transaction.status === "succeeded") {
       const provider = await prisma.provider.findUnique({ where: { id: transaction.providerId } });
       if (provider) {
@@ -580,8 +590,8 @@ export class PaymentService {
   // Called from the mobile money webhook once a deposit actually completes. Credits the
   // provider's wallet for a purchase (plus the platform wallet for its cut), or the platform
   // wallet outright for a contact unlock.
-  assertEventWebhook(transaction, verified) {
-    if (transaction.type === "event_ticket" && !verified) {
+  assertProtectedWebhook(transaction, verified) {
+    if (["event_ticket", COIN_TOPUP].includes(transaction.type) && !verified) {
       throw new AppError({ message: "Forbidden", statusCode: 403, code: "WEBHOOK_FORBIDDEN" });
     }
   }
@@ -603,7 +613,7 @@ export class PaymentService {
       if (!transaction) {
         return { ok: false, reason: "unknown_reference" };
       }
-      this.assertEventWebhook(transaction, verified);
+      this.assertProtectedWebhook(transaction, verified);
       // A payment the gateway later confirms still counts after we marked it failed (a timeout can fail a
       // request that the gateway had in fact accepted), so "failed" is a valid state to succeed from.
       if (transaction.status !== "pending" && transaction.status !== "failed") {
@@ -631,6 +641,10 @@ export class PaymentService {
       // to check when MOBILE_MONEY_ENFORCE_AMOUNT=true: until we've seen what the gateway reports for a real payment
       // (the figure may include its own charges), holding on it could park every genuine payment.
       const reportedAmount = Number(payload.amount ?? payload.amount_paid ?? payload.paid_amount);
+      if (transaction.type === COIN_TOPUP) {
+        const credited = await this.coinWallet.settleTopup(tx, transaction, reportedAmount);
+        return { ok: true, transactionId: transaction.id, type: transaction.type, held: !credited };
+      }
       if (Number.isFinite(reportedAmount) && reportedAmount > 0 && Math.round(reportedAmount) !== Math.round(Number(transaction.amount))) {
         if (process.env.MOBILE_MONEY_ENFORCE_AMOUNT === "true" || transaction.type === "event_ticket") {
           if (transaction.type === "event_ticket") {
@@ -858,7 +872,7 @@ export class PaymentService {
     if (!transaction) {
       return { ok: false, reason: "unknown_reference" };
     }
-    this.assertEventWebhook(transaction, verified);
+    this.assertProtectedWebhook(transaction, verified);
     if (transaction.status !== "pending") {
       return { ok: true, reason: "already_processed" };
     }

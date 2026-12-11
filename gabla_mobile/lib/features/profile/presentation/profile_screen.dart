@@ -11,6 +11,7 @@ import '../../workspace/application/workspace_providers.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../auth/application/session_controller.dart';
 import '../../shop/presentation/commerce_widgets.dart';
+import '../../coins/coin_wallet.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
@@ -34,6 +35,7 @@ class _AccountProfile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(sessionControllerProvider).valueOrNull?.user,
         c = Theme.of(context).colorScheme;
+    final coins = ref.watch(coinWalletProvider).valueOrNull?['balance'];
     final operator = user?.roles.contains('bus_operator') == true;
     final entries = [
       (
@@ -161,7 +163,18 @@ class _AccountProfile extends ConsumerWidget {
             ],
           ),
         ),
-        group('Activity', entries.skip(1).take(4).map(tile)),
+        group('Activity', [
+          ListTile(
+            leading: const CoinArt(),
+            title: const Text('Coin wallet'),
+            subtitle: Text(
+              coins == null ? 'Balance and mobile-money top-ups' : '$coins coins available',
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => context.push(coinWalletPath),
+          ),
+          ...entries.skip(1).take(4).map(tile),
+        ]),
         group('Preferences', [
           tile(entries.first),
           ...entries.skip(5).map(tile),
@@ -201,6 +214,7 @@ class _ProviderProfileState extends ConsumerState<_ProviderProfile> {
     ('Orders', '/profile/seller-orders', Icons.local_shipping_rounded),
     ('Inquiries', '/profile/inquiries', Icons.forum_rounded),
     ('Wallet', '/profile/wallet', Icons.account_balance_wallet_rounded),
+    ('Coin wallet', coinWalletPath, Icons.toll_rounded),
     ('Promotions', '/profile/ads', Icons.campaign_rounded),
     ('Insights', '/profile/analytics', Icons.insights_rounded),
     ('Shop categories', '/profile/categories', Icons.category_rounded),

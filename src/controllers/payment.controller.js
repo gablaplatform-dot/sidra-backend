@@ -5,6 +5,38 @@ export class PaymentController {
     this.paymentService = paymentService;
   }
 
+  getCoinWallet = async (req, res, next) => {
+    try {
+      res.json({ data: await this.paymentService.coinWallet.getWallet(req.user.id) });
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  quoteRentalPreview = async (req, res, next) => {
+    try {
+      res.json({ data: await this.paymentService.coinWallet.quotePreview(req.user.id, req.params.listingId) });
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  openRentalPreview = async (req, res, next) => {
+    try {
+      res.json({ data: await this.paymentService.coinWallet.openPreview(req.user.id, req.params.listingId, req.body.expectedCost) });
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  beginCoinTopup = async (req, res, next) => {
+    try {
+      res.status(202).json({ data: await this.paymentService.beginCoinTopup({ ...req.body, userId: req.user.id }) });
+    } catch (error) {
+      next(error);
+    }
+  };
+
   activateSubscription = async (req, res, next) => {
     try {
       const result = await this.paymentService.activateSubscription({

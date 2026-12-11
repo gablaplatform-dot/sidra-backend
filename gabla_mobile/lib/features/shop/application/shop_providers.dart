@@ -1,3 +1,4 @@
+import '../../auth/application/session_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/network_providers.dart';
@@ -29,6 +30,7 @@ final categoryListingsProvider =
 
 final productDetailProvider =
     FutureProvider.family<Product, String>((ref, listingId) {
+  ref.watch(sessionControllerProvider.select((s) => s.valueOrNull?.user.id));
   return ref.watch(shopRepositoryProvider).fetchListing(listingId);
 });
 

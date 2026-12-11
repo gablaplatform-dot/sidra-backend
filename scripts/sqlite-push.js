@@ -1534,3 +1534,21 @@ CREATE TABLE IF NOT EXISTS device_tokens (
 );
 CREATE INDEX IF NOT EXISTS device_tokens_userId_idx ON device_tokens(userId);
 `);
+
+ensureColumn("admin_settings", "coinRateUgx", "INTEGER NOT NULL DEFAULT 0");
+ensureColumn("admin_settings", "starterCoins", "INTEGER NOT NULL DEFAULT 20");
+ensureColumn("admin_settings", "rentalPreviewCoins", "INTEGER NOT NULL DEFAULT 1");
+
+runSql(`
+CREATE TABLE IF NOT EXISTS coin_wallets (
+  userId TEXT NOT NULL PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  balance INTEGER NOT NULL CHECK (balance >= 0)
+);
+CREATE TABLE IF NOT EXISTS rental_previews (
+  userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  listingId TEXT NOT NULL REFERENCES service_products(id) ON DELETE CASCADE,
+  coins INTEGER NOT NULL CHECK (coins >= 0),
+  createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (userId, listingId)
+);
+`);

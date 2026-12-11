@@ -648,6 +648,7 @@ const mapTransaction = (transaction, index = 0) => {
   const type = String(transaction.type || '').toLowerCase();
   const kind = type === 'subscription' ? 'Subscription'
     : type === 'contact_unlock' ? 'Contact Unlock'
+    : type === 'coin_topup' ? 'Coin Top-up'
     : type === 'withdrawal' ? 'Withdrawal'
     : 'Product Purchase';
   const status = transaction.status === 'succeeded' ? 'Completed' : normalizeStatus(transaction.status, 'Pending');
@@ -10357,6 +10358,9 @@ const SettingsView = ({ settingsData, token, onReload }) => {
     contactFee: '1.50',
     txFee: '5.0',
     minWithdraw: '50.00',
+    coinRateUgx: '0',
+    starterCoins: '20',
+    rentalPreviewCoins: '1',
   });
 
   const [saved, setSaved] = useState(false);
@@ -10381,6 +10385,9 @@ const SettingsView = ({ settingsData, token, onReload }) => {
       contactFee: String(settingsData.contactFee ?? '0'),
       txFee: String(settingsData.transactionFeePercent ?? '0'),
       minWithdraw: String(settingsData.minimumWithdrawalAmount ?? '0'),
+      coinRateUgx: String(settingsData.coinRateUgx ?? '0'),
+      starterCoins: String(settingsData.starterCoins ?? '20'),
+      rentalPreviewCoins: String(settingsData.rentalPreviewCoins ?? '1'),
     });
   }, [settingsData]);
 
@@ -10410,6 +10417,9 @@ const SettingsView = ({ settingsData, token, onReload }) => {
           contactFee: prices.contactFee || '0',
           transactionFeePercent: Number(prices.txFee || 0),
           minimumWithdrawalAmount: prices.minWithdraw || '0',
+          coinRateUgx: Number(prices.coinRateUgx),
+          starterCoins: Number(prices.starterCoins),
+          rentalPreviewCoins: Number(prices.rentalPreviewCoins),
         })
       });
       setSaved(true);
@@ -10442,6 +10452,24 @@ const SettingsView = ({ settingsData, token, onReload }) => {
         </div>
 
         <div className="flex-1 space-y-8">
+          <section className="bg-white rounded-2xl border border-slate-200 p-8">
+            <h2 className="text-lg font-bold text-slate-900">Rental coins</h2>
+            <p className="mt-1 mb-5 text-sm text-slate-600">Set a UGX price to enable mobile-money top-ups. A zero price pauses top-ups.</p>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              {[
+                ['coinRateUgx', 'UGX per coin', 100000],
+                ['starterCoins', 'Starter coins per account', 10000],
+                ['rentalPreviewCoins', 'Coins per new rental preview', 1000],
+              ].map(([key, label, max]) => (
+                <label key={key} className="text-sm font-semibold text-slate-800">
+                  {label}
+                  <input type="number" min="0" max={max} step="1" value={prices[key]}
+                    onChange={event => setPrices(prev => ({ ...prev, [key]: event.target.value }))}
+                    className="mt-2 block w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5" />
+                </label>
+              ))}
+            </div>
+          </section>
           <div className="bg-white rounded-2xl border p-8" style={{ boxShadow: '0 4px 24px -4px rgba(11,32,70,0.04), 0 2px 8px -2px rgba(11,32,70,0.02)', borderColor: '#E2E8F0' }}>
             <div className="mb-6 pb-4 border-b" style={{ borderColor: '#E2E8F0' }}>
               <h2 className="text-lg font-bold" style={{ color: '#0F172A' }}>Platform Features</h2>

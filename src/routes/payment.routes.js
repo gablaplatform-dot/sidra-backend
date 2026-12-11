@@ -12,6 +12,26 @@ export const buildPaymentRoutes = ({ paymentController }) => {
   const note = Joi.string().trim().max(2000).allow(null).optional();
   const phone = Joi.string().trim().min(6).max(20).required();
 
+  const signedIn = requireAuth([Roles.USER, Roles.PROVIDER, Roles.DRIVER, Roles.BUS_OPERATOR, Roles.ADMIN]);
+  const listingParam = validate(Joi.object({ listingId: id.required() }), "params");
+  router.get("/coins", signedIn, paymentController.getCoinWallet);
+  router.get("/coins/rentals/:listingId", signedIn, listingParam, paymentController.quoteRentalPreview);
+  router.post(
+    "/coins/rentals/:listingId", signedIn, listingParam,
+    validate(Joi.object({ expectedCost: Joi.number().integer().min(0).max(1000).required() })),
+    paymentController.openRentalPreview
+  );
+  router.post(
+    "/coins/topups", signedIn,
+    validate(Joi.object({
+      phone,
+      coins: Joi.number().integer().min(1).max(1000).required(),
+      expectedRateUgx: Joi.number().integer().min(1).max(100000).required(),
+      requestId: Joi.string().guid({ version: "uuidv4" }).required()
+    })),
+    paymentController.beginCoinTopup
+  );
+
   router.post(
     "/subscriptions/activate",
     requireAuth([Roles.PROVIDER]),
