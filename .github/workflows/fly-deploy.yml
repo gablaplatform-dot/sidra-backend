@@ -1,64 +1,46 @@
-name: Deploy Backend To Fly
-
+name: Configure Live Coin Test Rate
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - ".github/workflows/fly-deploy.yml"
-      - "Dockerfile"
-      - "fly.toml"
-      - "package.json"
-      - "package-lock.json"
-      - "prisma/**"
-      - "scripts/**"
-      - "src/**"
-      - "public_app/**"
   workflow_dispatch:
 
 concurrency:
-  group: fly-deploy-main
-  cancel-in-progress: true
-
-env:
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  group: sidra-coin-rate
+  cancel-in-progress: false
 
 jobs:
-  deploy:
-    name: Lint And Deploy
+  configure:
+    if: github.ref == 'refs/heads/codex/coin-release-settings'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-
-      - name: Setup Node
-        uses: actions/setup-node@v6
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Install Dependencies
-        run: npm ci
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Ensure Fly Token Exists
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - name: Verify mobile money configuration and set UGX 100 per coin
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
         run: |
-          if [ -z "$FLY_API_TOKEN" ]; then
-            echo "Missing GitHub Actions secret: FLY_API_TOKEN"
-            exit 1
-          fi
-
-      - name: Setup Flyctl
-        uses: superfly/flyctl-actions/setup-flyctl@master
-
-      - name: Deploy To Fly
-        env:
-          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
-        run: flyctl deploy --remote-only
+          set -euo pipefail
+          machine=$(flyctl machine list -a sidra-api --json | jq -er '
+            map(select(.state == "started" and any(.config.mounts[]?; .path == "/data")))
+            | if length == 1 then .[0].id else error("Expected one active database-volume machine") end')
+          script=$(base64 -w0 <<'NODE'
+          import { prisma } from "./src/config/db.js";
+          import { env } from "./src/config/env.js";
+          import { AdminSettingsService } from "./src/services/adminSettings.service.js";
+          import { MobileMoneyService } from "./src/services/mobileMoney.service.js";
+          try {
+            new MobileMoneyService().assertConfigured();
+            if (new URL(env.apiBaseUrl).origin !== "https://sidra-api.fly.dev") {
+              throw new Error("Mobile money callback origin does not match the live backend.");
+            }
+            const service = new AdminSettingsService();
+            const settings = await service.updateGlobal({coinRateUgx: 100});
+            const category = await prisma.serviceCategory.findFirst({where:{name:"Renting"}});
+            const listings = await prisma.serviceProduct.count({where:{serviceCategoryId:category?.id,status:"approved",id:{startsWith:"demo-kampala-rental-"}}});
+            process.stdout.write(JSON.stringify({rateUgx:settings.coinRateUgx,starterCoins:settings.starterCoins,previewCost:settings.rentalPreviewCoins,demoRentals:listings,mobileMoneyConfigured:true}) + "\\n");
+          } finally {
+            await prisma.$disconnect();
+          }
+          NODE
+          )
+          flyctl machine exec "$machine" -a sidra-api --timeout 45 "sh -c 'cd /app && printf %s $script | base64 -d | node --input-type=module'"
