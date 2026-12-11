@@ -9,6 +9,7 @@ import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/form_wizard.dart';
 import '../../renting/application/geofence.dart';
 import '../../renting/application/provider_rentals.dart';
+import '../../renting/listing_role.dart';
 import '../../../core/theme/form_style.dart';
 import '../../ride/data/device_location_service.dart';
 import '../../ride/domain/ride_location.dart';
@@ -375,7 +376,8 @@ class _ListingFormScreenState extends ConsumerState<ListingFormScreen> {
           final isRenting = node?['name'] == _rentingCategoryName;
           final fields = isRenting
               ? {
-                  for (final field in categoryFields) field['key']: field,
+                  for (final field in categoryFields)
+                    if (field['key'] != rentalListingRoleKey) field['key']: field,
                 }.values.toList()
               : categoryFields;
           final collections = _flatten(data['collections'] as List);
@@ -754,6 +756,20 @@ class _ListingFormScreenState extends ConsumerState<ListingFormScreen> {
                   const SizedBox(height: 16),
                   attributes(costFields),
                 ],
+                const SizedBox(height: 16),
+                CustomFieldInput(
+                  field: const {
+                    'key': rentalListingRoleKey,
+                    'label': 'Listing role',
+                    'type': 'select',
+                    'required': true,
+                    'options': rentalListingRoles,
+                  },
+                  value: _answers[rentalListingRoleKey],
+                  showOptionsAsChips: true,
+                  onChanged: (value) =>
+                      setState(() => _answers[rentalListingRoleKey] = value),
+                ),
               ],
             ]);
           }

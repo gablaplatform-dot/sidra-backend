@@ -44,6 +44,7 @@ class RentingMapScreen extends ConsumerStatefulWidget {
 class _RentingMapScreenState extends ConsumerState<RentingMapScreen> {
   gm.GoogleMapController? _map;
   final _sheet = DraggableScrollableController();
+  final _cards = ScrollController();
   final _query = TextEditingController();
   String? _activeId;
   gm.MapType _mapType = gm.MapType.normal;
@@ -71,6 +72,7 @@ class _RentingMapScreenState extends ConsumerState<RentingMapScreen> {
   @override
   void dispose() {
     _sheet.dispose();
+    _cards.dispose();
     _query.dispose();
     super.dispose();
   }
@@ -111,6 +113,7 @@ class _RentingMapScreenState extends ConsumerState<RentingMapScreen> {
 
   void _focusOn(Product item) {
     setState(() => _activeId = item.id);
+    if (_cards.hasClients) _cards.jumpTo(0);
     if (item.lat != null && item.lng != null) {
       _map?.animateCamera(
         gm.CameraUpdate.newLatLng(gm.LatLng(item.lat!, item.lng!)),
@@ -257,6 +260,7 @@ class _RentingMapScreenState extends ConsumerState<RentingMapScreen> {
                 : const Offset(.5, 1),
             icon: icon,
             zIndexInt: item.id == active?.id ? 2 : 1,
+            consumeTapEvents: true,
             onTap: () => _focusOn(item),
           ),
     };
@@ -493,7 +497,11 @@ class _RentingMapScreenState extends ConsumerState<RentingMapScreen> {
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                         child: _sheetExpanded
-                            ? _ExpandedSheetContent(state: state, active: active)
+                            ? _ExpandedSheetContent(
+                                state: state,
+                                selectedId: _activeId,
+                                cards: _cards,
+                              )
                             : _CollapsedSheetSummary(active: active, total: state.total),
                       ),
                     ),
@@ -546,12 +554,22 @@ class _CategoryChip extends StatelessWidget {
 }
 
 class _ExpandedSheetContent extends StatelessWidget {
-  const _ExpandedSheetContent({required this.state, required this.active});
+  const _ExpandedSheetContent({
+    required this.state,
+    required this.selectedId,
+    required this.cards,
+  });
   final RentingSearchState state;
-  final Product? active;
+  final String? selectedId;
+  final ScrollController cards;
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final selected = state.items.where((item) => item.id == selectedId).firstOrNull;
+    final ordered = [
+      ?selected,
+      ...state.items.where((item) => item.id != selected?.id),
+    ];
     final heading = AppTypography.of(context)
         .display(size: 20)
         .copyWith(color: colors.onSurface);
@@ -617,10 +635,12 @@ class _ExpandedSheetContent extends StatelessWidget {
           SizedBox(
             height: 270,
             child: ListView(
+              controller: cards,
               scrollDirection: Axis.horizontal,
               children: [
-                for (final item in state.items)
+                for (final item in ordered)
                   Padding(
+                    key: ValueKey(item.id),
                     padding: const EdgeInsets.only(right: 12),
                     child: SizedBox(width: 200, child: PropertyCard(property: item)),
                   ),

@@ -103,7 +103,7 @@ void main() {
   );
 
   testWidgets(
-    'editing a confirmed rental reaches photos and rent with saved values',
+    'editing a rental preserves its values and requires a listing role',
     (tester) async {
       await openRental(tester, editing: true);
       for (final step in ['Step 2 of 4', 'Step 3 of 4', 'Step 4 of 4']) {
@@ -119,6 +119,28 @@ void main() {
       final deposit = find.text('Security deposit');
       await tester.ensureVisible(deposit);
       expect(find.text('200000'), findsOneWidget);
+
+      final rent = find.widgetWithText(TextFormField, 'e.g. 500000');
+      await tester.ensureVisible(rent);
+      await tester.enterText(rent, '500000');
+      await tester.tap(find.text('Save listing'));
+      await tester.pumpAndSettle();
+      expect(find.text('Choose Listing role.'), findsOneWidget);
+
+      final broker = find.widgetWithText(ChoiceChip, 'Broker');
+      await tester.ensureVisible(broker);
+      expect(find.widgetWithText(ChoiceChip, 'Owner'), findsOneWidget);
+      expect(
+        find.widgetWithText(ChoiceChip, 'Property manager'),
+        findsOneWidget,
+      );
+      await tester.tap(broker);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Back'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Next'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<ChoiceChip>(broker).selected, isTrue);
       expect(tester.takeException(), isNull);
     },
   );

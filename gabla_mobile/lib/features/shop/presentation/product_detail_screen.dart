@@ -9,6 +9,7 @@ import '../../../core/widgets/page_band.dart';
 import '../../../core/motion/design_transitions.dart';
 import '../../cart/application/cart_controller.dart';
 import '../../provider/presentation/provider_contact_panel.dart';
+import '../../renting/listing_role.dart';
 import '../application/shop_providers.dart';
 import '../application/commerce_providers.dart';
 import '../domain/product.dart';
@@ -447,6 +448,9 @@ class _ServiceDetailBodyState extends ConsumerState<_ServiceDetailBody> {
   @override
   Widget build(BuildContext context) {
     final p = widget.product;
+    final role = p.customFields[rentalListingRoleKey];
+    final listingRole = rentalListingRoles.contains(role) ? role as String : null;
+    final specifications = {...p.customFields}..remove(rentalListingRoleKey);
     final style = commerceStyle(ref);
     final c = Theme.of(context).colorScheme;
     final radius = commerceRadius(style);
@@ -515,6 +519,14 @@ class _ServiceDetailBodyState extends ConsumerState<_ServiceDetailBody> {
                       fontWeight: FontWeight.w800,
                     ),
                   ),
+                  if (listingRole != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: _FactPill(
+                        Icons.person_outline_rounded,
+                        'Listed by: $listingRole',
+                      ),
+                    ),
                   if (widget.categoryName == 'Renting') ...[
                     const SizedBox(height: 6),
                     Wrap(
@@ -578,7 +590,7 @@ class _ServiceDetailBodyState extends ConsumerState<_ServiceDetailBody> {
                         label: Text(p.address ?? 'Open location in Maps'),
                       ),
                     ),
-                  if (p.customFields.isNotEmpty) ...[
+                  if (specifications.isNotEmpty) ...[
                     const SizedBox(height: 22),
                     Text(
                       'Specifications',
@@ -589,7 +601,7 @@ class _ServiceDetailBodyState extends ConsumerState<_ServiceDetailBody> {
                       ),
                     ),
                     const SizedBox(height: 10),
-                    CommerceAttributes(values: p.customFields, fields: widget.fields),
+                    CommerceAttributes(values: specifications, fields: widget.fields),
                   ],
                   if (p.items.isNotEmpty) ...[
                     const SizedBox(height: 22),
