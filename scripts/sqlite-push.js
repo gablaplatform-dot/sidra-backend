@@ -1552,3 +1552,6 @@ CREATE TABLE IF NOT EXISTS rental_previews (
   PRIMARY KEY (userId, listingId)
 );
 `);
+
+ensureColumn("transactions", "coinSettledAt", "DATETIME");
+runSql("CREATE INDEX IF NOT EXISTS transactions_type_coinSettledAt_idx ON transactions(type, coinSettledAt)");

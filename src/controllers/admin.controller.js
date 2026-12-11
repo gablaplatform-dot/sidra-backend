@@ -173,6 +173,14 @@ export class AdminController {
     }
   };
 
+  getCoinRechargeReport = async (req, res, next) => {
+    try {
+      res.json({ data: await this.adminService.getCoinRechargeReport(req.query.days) });
+    } catch (error) {
+      next(error);
+    }
+  };
+
   getPlatformRevenueByType = async (_req, res, next) => {
     try {
       res.status(200).json({ data: await this.adminService.getPlatformRevenueByType() });

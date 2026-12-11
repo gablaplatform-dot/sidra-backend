@@ -2,9 +2,19 @@ import { createHash, randomUUID } from "node:crypto";
 import { TransactionType } from "../constants/enums.js";
 import { prisma } from "../config/db.js";
 import { AppError } from "../utils/AppError.js";
+import { parseMoneyToCents } from "../utils/money.js";
 import { flagRefundDue } from "../utils/refunds.js";
 
 export const COIN_TOPUP = TransactionType.COIN_TOPUP;
+
+export function coinWithdrawalAmount(transaction) {
+  const source = transaction.metadata?.sourceType;
+  return transaction.metadata?.coinAmount ?? (source === COIN_TOPUP ? transaction.amount : 0);
+}
+
+const DAY_MS = 86_400_000;
+const KAMPALA_OFFSET_MS = 3 * 60 * 60 * 1000;
+const kampalaDay = (date) => new Date(date.getTime() + KAMPALA_OFFSET_MS).toISOString().slice(0, 10);
 
 export async function coinSettings(db) {
   const row = await db.adminSettings.findFirst({
@@ -68,6 +78,59 @@ export class CoinWalletService {
         status: row.metadata?.refundDue ? "review" : row.status
       }))
     };
+  }
+
+  async rechargeReport(days = 30) {
+    const today = new Date();
+    const lastDay = Date.parse(kampalaDay(today) + "T00:00:00.000Z");
+    const firstDay = lastDay - (days - 1) * DAY_MS;
+    const from = new Date(firstDay - KAMPALA_OFFSET_MS);
+    const series = Array.from({ length: days }, (_, index) => ({
+      date: new Date(firstDay + index * DAY_MS).toISOString().slice(0, 10),
+      rechargedUgx: 0, withdrawnUgx: 0, recharges: 0
+    }));
+    const buckets = new Map(series.map((point) => [point.date, point]));
+    const [topups, withdrawals] = await Promise.all([
+      prisma.transaction.findMany({
+        where: { type: COIN_TOPUP, OR: [{ createdAt: { gte: from } }, { coinSettledAt: { gte: from } }] },
+        select: { userId: true, status: true, amount: true, metadata: true, coinSettledAt: true }
+      }),
+      prisma.transaction.findMany({
+        where: { type: "platform_withdrawal", status: { in: ["pending", "succeeded"] }, updatedAt: { gte: from } },
+        select: { status: true, amount: true, metadata: true, updatedAt: true }
+      })
+    ]);
+    const payers = new Set();
+    let coinsIssued = 0;
+    let pending = 0;
+    let underReview = 0;
+    let reservedUgx = 0;
+    for (const topup of topups) {
+      if (topup.status === "pending") pending++;
+      if (topup.status !== "refunded" && topup.metadata?.refundDue) underReview++;
+      if (!topup.coinSettledAt || topup.status !== "succeeded") continue;
+      const point = buckets.get(kampalaDay(topup.coinSettledAt));
+      if (!point) continue;
+      point.rechargedUgx += Number(topup.amount);
+      point.recharges++;
+      coinsIssued += topup.metadata.coins;
+      if (topup.userId) payers.add(topup.userId);
+    }
+    for (const withdrawal of withdrawals) {
+      const amount = Number(parseMoneyToCents(coinWithdrawalAmount(withdrawal))) / 100;
+      if (withdrawal.status === "pending") {
+        reservedUgx += amount;
+        continue;
+      }
+      const point = buckets.get(kampalaDay(withdrawal.updatedAt));
+      if (point) point.withdrawnUgx += amount;
+    }
+    const totals = series.reduce((sum, point) => ({
+      rechargedUgx: sum.rechargedUgx + point.rechargedUgx,
+      withdrawnUgx: sum.withdrawnUgx + point.withdrawnUgx,
+      recharges: sum.recharges + point.recharges
+    }), { rechargedUgx: 0, withdrawnUgx: 0, recharges: 0 });
+    return { days, series, ...totals, coinsIssued, payers: payers.size, pending, underReview, reservedUgx };
   }
 
   async quotePreview(userId, listingId) {

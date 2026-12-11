@@ -32,6 +32,7 @@ export class TransactionService {
     types,
     excludeTypes,
     excludeReferencePrefix,
+    coinSettlement,
     userId,
     providerId,
     from,
@@ -51,7 +52,16 @@ export class TransactionService {
     if (typeFilter) filter.type = typeFilter;
     else if (Array.isArray(types) && types.length) filter.type = { in: types };
     if (!filter.type && Array.isArray(excludeTypes) && excludeTypes.length) filter.type = { notIn: excludeTypes };
-    if (excludeReferencePrefix) filter.NOT = { reference: { startsWith: excludeReferencePrefix } };
+    const restrictions = [];
+    if (excludeReferencePrefix) {
+      restrictions.push({ OR: [{ reference: null }, { NOT: { reference: { startsWith: excludeReferencePrefix } } }] });
+    }
+    if (coinSettlement === "settled") {
+      restrictions.push({ OR: [{ type: { not: "coin_topup" } }, { coinSettledAt: { not: null } }] });
+    } else if (coinSettlement === "review") {
+      restrictions.push({ type: "coin_topup", coinSettledAt: null });
+    }
+    if (restrictions.length) filter.AND = restrictions;
 
     if (userId !== undefined) {
       if (userId === null || userId === "") {
@@ -113,6 +123,8 @@ export class TransactionService {
         fee: decToString(t.fee),
         netAmount: decToString(t.netAmount),
         metadata: t.metadata ?? {},
+        reference: t.reference,
+        coinSettledAt: t.coinSettledAt,
         createdAt: t.createdAt,
         updatedAt: t.updatedAt
       })),

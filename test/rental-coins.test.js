@@ -26,8 +26,16 @@ test("rental preview credits and mobile-money top-ups settle exactly once", asyn
     const config = new AdminSettingsService();
     await config.updateGlobal({ starterCoins: 2, coinRateUgx: 100, rentalPreviewCoins: 1 });
     const prompts = [];
+    const payouts = [];
+    let payoutError;
     const payments = new PaymentService({
-      mobileMoneyService: { initiateDeposit: async (input) => prompts.push(input) }
+      mobileMoneyService: {
+        initiateDeposit: async (input) => prompts.push(input),
+        initiateWithdrawal: async (input) => {
+          payouts.push(input);
+          if (payoutError) throw payoutError;
+        }
+      }
     });
     const coins = payments.coinWallet;
     const listings = new ListingService();
@@ -110,6 +118,57 @@ test("rental preview credits and mobile-money top-ups settle exactly once", asyn
     assert.equal((await coins.getWallet(buyer.id)).balance, 10);
     const status = await payments.getTransactionStatus({ actorUserId: buyer.id, transactionId: held.transactionId });
     assert.equal(status.status, "review");
+
+    const { AdminService } = await import("../src/services/admin.service.js");
+    const admin = new AdminService({ paymentService: payments });
+    const role = await prisma.adminRole.create({ data: { key: "finance", name: "Finance", permissions: ["wallets"] } });
+    const adminUser = await prisma.user.create({ data: { name: "Finance Admin", role: "admin", adminRoleId: role.id } });
+    const adminToken = signAccessToken({
+      payload: { sub: adminUser.id, role: "admin" }, secret: env.jwtSecret, issuer: env.jwtIssuer, ttlSeconds: 300
+    });
+    const adminHeaders = { Authorization: `Bearer ${adminToken}` };
+    const coinsRow = async () => (await payments.getPlatformRevenueByType()).byType.find((row) => row.type === "coin_topup");
+    assert.deepEqual(await coinsRow(), { type: "coin_topup", earned: "1000", withdrawn: "0", reserved: "0", available: "1000" });
+    assert.equal((await payments.getPlatformWallet()).balance, "1000");
+    const topupRows = await admin.listPlatformWalletTransactions({ type: "coin_topup" });
+    assert.equal(topupRows.items.length, 2);
+    assert.ok(topupRows.items.every((row) => row.account.name === buyer.name));
+    assert.equal(topupRows.items.find((row) => row.id === held.transactionId).status, "review");
+    assert.ok(topupRows.items.find((row) => row.id === charge.transactionId).coinSettledAt);
+    assert.deepEqual((await admin.listPlatformWalletTransactions({ type: "coin_topup", status: "completed" })).items.map((row) => row.id), [charge.transactionId]);
+    assert.deepEqual((await admin.listPlatformWalletTransactions({ status: "review" })).items.map((row) => row.id), [held.transactionId]);
+
+    const payout = { adminUserId: adminUser.id, phone: "0700000000", type: "coin_topup" };
+    await assert.rejects(payments.platformWithdraw({ ...payout, amount: 1001 }), { code: "INSUFFICIENT_FUNDS" });
+    await assert.rejects(payments.platformWithdraw({ ...payout, amount: 1.25 }), { code: "INVALID_AMOUNT" });
+    await payments.platformWithdraw({ ...payout, amount: 400 });
+    await payments.walletService.creditBalance({ providerId: null, amountDec: 200 });
+    await payments.platformWithdraw({ ...payout, type: undefined, amount: 300 });
+    assert.equal((await coinsRow()).available, "500");
+
+    payoutError = Object.assign(new Error("Gateway timeout"), { details: { ambiguous: true } });
+    await assert.rejects(payments.platformWithdraw({ ...payout, amount: 400 }), { code: "PAYOUT_OUTCOME_UNKNOWN" });
+    assert.equal((await coinsRow()).reserved, "400");
+    await assert.rejects(payments.platformWithdraw({ ...payout, amount: 101 }), { code: "INSUFFICIENT_FUNDS" });
+    assert.equal(payouts.length, 3);
+
+    const reportUrl = base + "/admin/platform-wallet/coin-recharges?days=7";
+    assert.equal((await fetch(reportUrl, { headers })).status, 403);
+    const reportResponse = await fetch(reportUrl, { headers: adminHeaders });
+    assert.equal(reportResponse.status, 200);
+    const { data: report } = await reportResponse.json();
+    assert.equal(report.series.length, 7);
+    assert.equal(report.rechargedUgx, 1000);
+    assert.equal(report.withdrawnUgx, 500);
+    assert.equal(report.reservedUgx, 400);
+    assert.equal(report.coinsIssued, 10);
+    assert.equal(report.payers, 1);
+    assert.equal(report.underReview, 1);
+    const withdrawals = await admin.listPlatformWalletTransactions({ type: "platform_withdrawal" });
+    assert.equal(withdrawals.items.length, 3);
+    assert.ok(withdrawals.items.every((row) => row.account.name === adminUser.name));
+    assert.ok(withdrawals.items.some((row) => row.payoutUnknown && row.status === "pending"));
+
   } finally {
     if (server) await new Promise((resolve) => server.close(resolve));
     await prisma.$disconnect();

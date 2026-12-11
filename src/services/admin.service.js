@@ -7,7 +7,7 @@ import { AdminRoleService } from "./adminRole.service.js";
 import { PERMISSIONS } from "../constants/permissions.js";
 
 export const DEMO_REFERENCE_PREFIX = "bus-demo-";
-const PLATFORM_LEDGER_TYPES = ["contact_unlock", "subscription", "purchase", "cart_purchase", "ride_trip", "bus_ticket", "service_booking", "platform_withdrawal"];
+const PLATFORM_LEDGER_TYPES = ["contact_unlock", "subscription", "purchase", "cart_purchase", "ride_trip", "bus_ticket", "service_booking", "coin_topup", "platform_withdrawal"];
 
 const decimalToNumber = (value) => Number(value?.toString?.() ?? value ?? 0) || 0;
 const moneyString = (value) => (value?.toString ? value.toString() : String(value ?? "0.00"));
@@ -44,14 +44,18 @@ export class AdminService {
   }
 
   async dashboard() {
-    const [users, providers, pendingProviders, pendingCategories, listings, txAgg, walletAgg, subscriptions, reviews, inquiries, orders] = await Promise.all([
+    const [users, providers, pendingProviders, pendingCategories, listings, txAgg, walletAgg, subscriptions, reviews, inquiries, orders, coinRechargeAgg] = await Promise.all([
       prisma.user.count({ where: { role: "user" } }),
       prisma.provider.count(),
       prisma.provider.count({ where: { moderationStatus: "pending" } }),
       prisma.category.count({ where: { moderationStatus: "pending" } }),
       prisma.serviceProduct.count(),
       prisma.transaction.aggregate({
-        where: { status: "succeeded" },
+        where: {
+          status: "succeeded",
+          type: { not: "platform_withdrawal" },
+          OR: [{ type: { not: "coin_topup" } }, { coinSettledAt: { not: null } }]
+        },
         _sum: { amount: true, fee: true },
         _count: { _all: true }
       }),
@@ -59,7 +63,12 @@ export class AdminService {
       prisma.subscription.count({ where: { status: "active" } }),
       prisma.review.count(),
       prisma.inquiry.count({ where: { status: "new" } }),
-      prisma.order.count({ where: { status: "pending" } })
+      prisma.order.count({ where: { status: "pending" } }),
+      prisma.transaction.aggregate({
+        where: { type: "coin_topup", status: "succeeded", coinSettledAt: { not: null } },
+        _sum: { amount: true },
+        _count: { _all: true }
+      })
     ]);
 
     return {
@@ -74,6 +83,8 @@ export class AdminService {
         revenue: moneyString(txAgg._sum?.amount),
         fees: moneyString(txAgg._sum?.fee),
         walletBalance: moneyString(walletAgg._sum?.balance),
+        coinRechargeRevenue: moneyString(coinRechargeAgg._sum.amount),
+        coinRechargeCount: coinRechargeAgg._count._all,
         reviews,
         newInquiries: inquiries,
         pendingOrders: orders
@@ -107,7 +118,7 @@ export class AdminService {
       const day = tx.createdAt.toISOString().slice(0, 10);
       const row = daily.get(day) ?? { date: day, transactions: 0, revenue: 0, fees: 0 };
       row.transactions += 1;
-      if (tx.status === "succeeded") {
+      if (tx.status === "succeeded" && tx.type !== "platform_withdrawal" && (tx.type !== "coin_topup" || tx.coinSettledAt)) {
         row.revenue += decimalToNumber(tx.amount);
         row.fees += decimalToNumber(tx.fee);
       }
@@ -529,10 +540,40 @@ export class AdminService {
   }
 
   async listPlatformWalletTransactions(query) {
-    const { type, ...rest } = query;
+    const { type, status, ...rest } = query;
     const types = type ? PLATFORM_LEDGER_TYPES.filter((t) => t === type) : PLATFORM_LEDGER_TYPES;
+    const coinSettlement = status === "review" ? "review"
+      : ["succeeded", "completed"].includes(status) ? "settled" : undefined;
     // Demo bus payments (see scripts/seed-demo-bus.js) are not real money and stay out of the platform ledger.
-    return this.transactionService.adminList({ ...rest, types: types.length ? types : ["__none__"], excludeReferencePrefix: DEMO_REFERENCE_PREFIX });
+    const result = await this.transactionService.adminList({
+      ...rest, status: status === "review" ? "succeeded" : status, coinSettlement,
+      types: types.length ? types : ["__none__"], excludeReferencePrefix: DEMO_REFERENCE_PREFIX
+    });
+    const actorId = (row) => row.type === "platform_withdrawal" ? row.metadata?.initiatedBy : row.userId;
+    const ids = [...new Set(result.items.map(actorId).filter(Boolean))];
+    const users = ids.length ? await prisma.user.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, name: true, email: true }
+    }) : [];
+    const byId = new Map(users.map((user) => [user.id, user]));
+    return {
+      ...result,
+      items: result.items.map((row) => ({
+        id: row.id, type: row.type, amount: row.amount, fee: row.fee, netAmount: row.netAmount,
+        createdAt: row.createdAt, updatedAt: row.updatedAt, coinSettledAt: row.coinSettledAt,
+        reference: row.reference, account: byId.get(actorId(row)) ?? null,
+        status: row.type === "coin_topup" && row.status !== "refunded" && row.metadata?.refundDue
+          ? "review" : row.status,
+        coins: row.type === "coin_topup" ? row.metadata?.coins ?? null : null,
+        coinAmount: row.type === "platform_withdrawal" ? row.metadata?.coinAmount ?? null : null,
+        sourceType: row.type === "platform_withdrawal" ? row.metadata?.sourceType ?? null : null,
+        payoutUnknown: row.type === "platform_withdrawal" && row.metadata?.payoutUnknown === true
+      }))
+    };
+  }
+
+  getCoinRechargeReport(days) {
+    return this.paymentService.coinWallet.rechargeReport(days);
   }
 
   async getPlatformRevenueByType() {
@@ -972,6 +1013,8 @@ export class AdminService {
       fee: moneyString(t.fee),
       netAmount: moneyString(t.netAmount),
       metadata: t.metadata ?? {},
+      reference: t.reference,
+      coinSettledAt: t.coinSettledAt,
       createdAt: t.createdAt,
       updatedAt: t.updatedAt
     };

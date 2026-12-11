@@ -646,15 +646,19 @@ const toBackendListingType = (type) => String(type || '').toLowerCase();
 
 const mapTransaction = (transaction, index = 0) => {
   const type = String(transaction.type || '').toLowerCase();
+  const isCoinRecharge = type === 'coin_topup';
+  const isPlatformWithdrawal = type === 'platform_withdrawal';
   const kind = type === 'subscription' ? 'Subscription'
     : type === 'contact_unlock' ? 'Contact Unlock'
     : type === 'coin_topup' ? 'Coin Top-up'
-    : type === 'withdrawal' ? 'Withdrawal'
+    : type === 'withdrawal' || isPlatformWithdrawal ? 'Withdrawal'
     : 'Product Purchase';
-  const status = transaction.status === 'succeeded' ? 'Completed' : normalizeStatus(transaction.status, 'Pending');
+  const status = isCoinRecharge && transaction.status === 'succeeded' && !transaction.coinSettledAt
+    ? 'Under review' : transaction.status === 'succeeded' ? 'Completed' : normalizeStatus(transaction.status, 'Pending');
   const amount = Number(transaction.amount || 0);
   const fee = Number(transaction.fee || 0);
   const net = Number(transaction.netAmount || 0);
+  const coinCredit = isCoinRecharge && status === 'Completed' ? amount : 0;
   return {
     id: transaction.id || `TX-${index + 1}`,
     kind,
@@ -666,19 +670,22 @@ const mapTransaction = (transaction, index = 0) => {
     provider: transaction.provider || { id: transaction.providerId || '-', name: 'Unknown provider' },
     user: transaction.user || { id: transaction.userId || '-', name: 'Unknown user', email: '-' },
     date: transaction.createdAt || new Date().toISOString(),
-    reference: transaction.metadata?.reference || transaction.metadata?.orderId || transaction.id || `TX-${index + 1}`,
+    reference: transaction.reference || transaction.metadata?.reference || transaction.metadata?.orderId || transaction.id || `TX-${index + 1}`,
     breakdown: {
       grossUgx: amount,
       platformFeeUgx: fee,
       gatewayFeeUgx: Number(transaction.metadata?.gatewayFee || 0),
       vatUgx: Number(transaction.metadata?.vat || 0),
-      netToProviderUgx: kind === 'Subscription' ? 0 : net,
-      netToPlatformUgx: kind === 'Subscription' ? amount : fee
+      netToProviderUgx: kind === 'Subscription' || isCoinRecharge || isPlatformWithdrawal ? 0 : net,
+      netToPlatformUgx: isCoinRecharge ? coinCredit : kind === 'Subscription' ? amount : fee
     },
     walletImpact: {
-      providerDeltaUgx: kind === 'Withdrawal' ? -amount : net,
-      platformDeltaUgx: kind === 'Withdrawal' ? fee : kind === 'Subscription' ? amount : fee,
-      externalDeltaUgx: kind === 'Withdrawal' ? net : -amount,
+      providerDeltaUgx: isCoinRecharge || isPlatformWithdrawal ? 0 : kind === 'Withdrawal' ? -amount : net,
+      platformDeltaUgx: isCoinRecharge ? coinCredit
+        : isPlatformWithdrawal ? (['Completed', 'Pending'].includes(status) ? -amount : 0)
+        : kind === 'Withdrawal' ? fee : kind === 'Subscription' ? amount : fee,
+      externalDeltaUgx: isPlatformWithdrawal ? (status === 'Completed' ? amount : 0)
+        : isCoinRecharge ? -coinCredit : kind === 'Withdrawal' ? net : -amount,
       note: transaction.metadata?.note || `${kind} transaction posted by backend.`
     },
     timeline: [
@@ -917,6 +924,17 @@ const DashboardView = ({ dashboard, providersData = [], transactionsData = [], s
         <button className="px-4 py-1.5 text-sm font-medium rounded-md transition" style={{ color: '#64748B' }}>7 Days</button>
         <button className="px-4 py-1.5 text-sm font-medium rounded-md transition" style={{ color: '#64748B' }}>30 Days</button>
       </div>
+    </div>
+
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-5 py-4">
+      <div className="flex items-center gap-3 text-slate-900">
+        <i className="ph ph-coins text-xl" aria-hidden="true" />
+        <div>
+          <p className="font-bold">Coin recharges</p>
+          <p className="text-xs text-slate-600">{Number(cards.coinRechargeCount ?? 0).toLocaleString('en-UG')} confirmed payments</p>
+        </div>
+      </div>
+      <strong className="text-lg text-slate-900">{formatUgx(cards.coinRechargeRevenue)}</strong>
     </div>
 
     <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
@@ -8210,31 +8228,114 @@ const WalletsView = ({ walletsData = [] }) => {
 
 const TYPE_LABELS_PLATFORM = {
   contact_unlock: 'Contact unlock',
+  coin_topup: 'Coin recharge',
   subscription: 'Subscription',
   purchase: 'Purchase fees',
   cart_purchase: 'Cart order fees',
   ride_trip: 'Ride fees',
   bus_ticket: 'Bus ticket fees',
+  service_booking: 'Service booking fees',
   event_ticket: 'Event tickets',
   platform_withdrawal: 'Withdrawal'
 };
 
 // Order, ride and bus payments credit the platform only their fee; unlocks and subscriptions credit the whole amount.
-const PLATFORM_FEE_TYPES = ['purchase', 'cart_purchase', 'ride_trip', 'bus_ticket', 'event_ticket'];
+const PLATFORM_FEE_TYPES = ['purchase', 'cart_purchase', 'ride_trip', 'bus_ticket', 'event_ticket', 'service_booking'];
 
 const STATUS_TONE_PLATFORM = {
   completed: { bg: 'bg-emerald-100', fg: 'text-emerald-800' },
   pending: { bg: 'bg-yellow-100', fg: 'text-yellow-800' },
   failed: { bg: 'bg-rose-100', fg: 'text-rose-800' },
+  review: { bg: 'bg-amber-100', fg: 'text-amber-900' },
+  refunded: { bg: 'bg-slate-200', fg: 'text-slate-700' },
   canceled: { bg: 'bg-slate-200', fg: 'text-slate-700' }
+};
+
+const kampalaTimestamp = (date) => date
+  ? new Intl.DateTimeFormat('en-UG', {
+      timeZone: 'Africa/Kampala', dateStyle: 'medium', timeStyle: 'short'
+    }).format(new Date(date))
+  : '—';
+
+const CoinRechargeCharts = ({ report, days, onDays, loading }) => {
+  const series = report?.series || [];
+  const max = Math.max(1, ...series.flatMap(point => [point.rechargedUgx, point.withdrawnUgx]));
+  const metrics = [
+    ['Recharged', formatUgx(report?.rechargedUgx)],
+    ['Withdrawn', formatUgx(report?.withdrawnUgx)],
+    ['Successful payments', report?.recharges ?? 0],
+    ['Paying accounts', report?.payers ?? 0],
+    ['Coins purchased', report?.coinsIssued ?? 0],
+  ];
+  const dateLabel = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-UG', {
+    timeZone: 'Africa/Kampala', month: 'short', day: 'numeric'
+  });
+  return (
+    <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-5" aria-labelledby="coin-recharge-heading">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h2 id="coin-recharge-heading" className="text-base font-bold text-slate-900">Coin recharge activity</h2>
+          <p className="text-sm text-slate-600 mt-1">Confirmed collections and withdrawals in Kampala time</p>
+        </div>
+        <select aria-label="Coin activity period" value={days} onChange={event => onDays(Number(event.target.value))}
+          className="rounded-lg border border-slate-200 px-3 py-2 text-sm">
+          {[7, 30, 90].map(period => <option key={period} value={period}>Last {period} days</option>)}
+        </select>
+      </div>
+      <dl className="grid grid-cols-2 gap-2 md:grid-cols-5">
+        {metrics.map(([label, value]) => (
+          <div key={label} className="rounded-xl bg-slate-50 p-3">
+            <dt className="text-xs font-semibold text-slate-600">{label}</dt>
+            <dd className="mt-1 font-bold text-slate-900">{loading ? '…' : value}</dd>
+          </div>
+        ))}
+      </dl>
+      {series.length > 0 && (
+        <div className="space-y-2">
+          <div className="flex flex-wrap gap-4 text-xs text-slate-600">
+            <span><span className="mr-1 inline-block h-2 w-2 rounded-sm bg-amber-500" /> Recharged</span>
+            <span><span className="mr-1 inline-block h-2 w-2 rounded-sm bg-slate-700" /> Withdrawn</span>
+          </div>
+          <div className="overflow-x-auto">
+            <div className="grid h-28 items-end gap-1 border-b border-slate-200"
+              style={{ gridTemplateColumns: `repeat(${series.length}, minmax(5px, 1fr))` }}>
+              {series.map(point => {
+                const label = `${dateLabel(point.date)} · ${formatUgx(point.rechargedUgx)} recharged · ${formatUgx(point.withdrawnUgx)} withdrawn`;
+                return (
+                  <div key={point.date} className="flex h-full items-end gap-px"
+                    title={label} aria-label={label} role="img">
+                    <div className="flex-1 rounded-t-sm bg-amber-500" style={{ height: `${point.rechargedUgx / max * 100}%` }} />
+                    <div className="flex-1 rounded-t-sm bg-slate-700" style={{ height: `${point.withdrawnUgx / max * 100}%` }} />
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+          <div className="flex justify-between text-xs text-slate-600">
+            <span>{dateLabel(series[0].date)}</span><span>{dateLabel(series.at(-1).date)}</span>
+          </div>
+        </div>
+      )}
+      {!loading && report && (
+        <p className="text-xs text-slate-600">
+          {report.pending} pending and {report.underReview} under review in this period
+        </p>
+      )}
+    </section>
+  );
 };
 
 const PlatformWalletView = ({ token, onReload }) => {
   const [wallet, setWallet] = useState(null);
   const [revenue, setRevenue] = useState(null);
+  const [coinReport, setCoinReport] = useState(null);
+  const [coinReportDays, setCoinReportDays] = useState(30);
+  const [page, setPage] = useState(1);
+  const [totalTransactions, setTotalTransactions] = useState(0);
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const requestId = useRef(0);
 
   const [typeFilter, setTypeFilter] = useState('All Types');
   const [statusFilter, setStatusFilter] = useState('All Statuses');
@@ -8249,36 +8350,43 @@ const PlatformWalletView = ({ token, onReload }) => {
   const REVENUE_TYPES = [
     { key: 'contact_unlock', label: 'Contact unlock', icon: 'ph-lock-key', tone: 'navy' },
     { key: 'subscription', label: 'Subscription', icon: 'ph-star', tone: 'gold' },
-    { key: 'purchase', label: 'Purchase fees', icon: 'ph-bag', tone: 'teal' }
+    { key: 'purchase', label: 'Purchase fees', icon: 'ph-bag', tone: 'teal' },
+    { key: 'coin_topup', label: 'Coin recharges', icon: 'ph-coins', tone: 'gold' }
   ];
 
   const load = async () => {
     if (!token) return;
+    const id = ++requestId.current;
     setLoading(true);
     setError('');
     try {
       const params = new URLSearchParams();
       if (typeFilter !== 'All Types') params.set('type', typeFilter);
       if (statusFilter !== 'All Statuses') params.set('status', statusFilter.toLowerCase());
-      if (startDate) params.set('from', new Date(`${startDate}T00:00:00`).toISOString());
-      if (endDate) params.set('to', new Date(`${endDate}T23:59:59`).toISOString());
-      params.set('limit', '100');
-      const [walletResult, revenueResult, txResult] = await Promise.all([
+      if (startDate) params.set('from', new Date(`${startDate}T00:00:00+03:00`).toISOString());
+      if (endDate) params.set('to', new Date(`${endDate}T23:59:59.999+03:00`).toISOString());
+      params.set('limit', '50');
+      params.set('page', String(page));
+      const [walletResult, revenueResult, txResult, reportResult] = await Promise.all([
         apiRequest('/admin/platform-wallet', { token }),
         apiRequest('/admin/platform-wallet/revenue-by-type', { token }),
-        apiRequest(`/admin/platform-wallet/transactions?${params.toString()}`, { token })
+        apiRequest(`/admin/platform-wallet/transactions?${params.toString()}`, { token }),
+        apiRequest(`/admin/platform-wallet/coin-recharges?days=${coinReportDays}`, { token })
       ]);
+      if (id !== requestId.current) return;
       setWallet(walletResult);
       setRevenue(revenueResult);
       setTransactions(txResult?.items || []);
+      setTotalTransactions(txResult?.total || 0);
+      setCoinReport(reportResult);
     } catch (e) {
-      setError(e.message || 'Unable to load the platform wallet.');
+      if (id === requestId.current) setError(e.message || 'Unable to load the platform wallet.');
     } finally {
-      setLoading(false);
+      if (id === requestId.current) setLoading(false);
     }
   };
 
-  useEffect(() => { load(); }, [token, typeFilter, statusFilter, startDate, endDate]);
+  useEffect(() => { load(); }, [token, typeFilter, statusFilter, startDate, endDate, page, coinReportDays]);
 
   const openWithdraw = (presetType = '') => {
     setWithdrawForm({ amount: '', phone: '', type: presetType, note: '' });
@@ -8326,6 +8434,7 @@ const PlatformWalletView = ({ token, onReload }) => {
       onReload?.();
     } catch (e) {
       setWithdrawError(e.message || 'Unable to complete this withdrawal.');
+      load();
     } finally {
       setWithdrawSaving(false);
     }
@@ -8359,7 +8468,7 @@ const PlatformWalletView = ({ token, onReload }) => {
       <div className="flex items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold" style={{ color: '#0F172A' }}>GoGabla wallet</h1>
-          <p className="mt-1 text-sm" style={{ color: '#64748B' }}>Platform revenue from subscriptions, contact unlocks, and purchase fees.</p>
+          <p className="mt-1 text-sm" style={{ color: '#64748B' }}>Platform revenue and mobile-money withdrawals.</p>
         </div>
         <button
           type="button"
@@ -8375,7 +8484,7 @@ const PlatformWalletView = ({ token, onReload }) => {
 
       <RevenueCard tone="navy" icon="ph-wallet" label="Total balance" value={loading ? '…' : formatUgx(wallet?.balance)} sub="Available across all revenue types" />
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
         {REVENUE_TYPES.map((rt) => {
           const row = revenue?.byType.find((r) => r.type === rt.key);
           return (
@@ -8385,7 +8494,7 @@ const PlatformWalletView = ({ token, onReload }) => {
                 icon={rt.icon}
                 label={rt.label}
                 value={loading ? '…' : formatUgx(row?.available)}
-                sub={loading ? undefined : `Earned ${formatUgx(row?.earned)} · Withdrawn ${formatUgx(row?.withdrawn)}`}
+                sub={loading ? undefined : `Collected ${formatUgx(row?.earned)} · Withdrawn ${formatUgx(row?.withdrawn)}${Number(row?.reserved) ? ` · Pending ${formatUgx(row.reserved)}` : ''}`}
               />
               <button
                 type="button"
@@ -8400,12 +8509,15 @@ const PlatformWalletView = ({ token, onReload }) => {
         })}
       </div>
 
+      <CoinRechargeCharts report={coinReport} days={coinReportDays} onDays={setCoinReportDays} loading={loading} />
+
       <div className="bg-white rounded-2xl border overflow-hidden" style={{ borderColor: '#E2E8F0' }}>
         <div className="p-5 flex flex-wrap items-center gap-3 border-b" style={{ borderColor: '#E2E8F0' }}>
           <h2 className="text-base font-bold mr-auto" style={{ color: '#0F172A' }}>Transactions</h2>
-          <select className="text-sm rounded-lg border px-3 py-2" style={{ borderColor: '#E2E8F0' }} value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
+          <select className="text-sm rounded-lg border px-3 py-2" style={{ borderColor: '#E2E8F0' }} value={typeFilter} onChange={(e) => { setTypeFilter(e.target.value); setPage(1); }}>
             <option>All Types</option>
             <option value="contact_unlock">Contact unlock</option>
+            <option value="coin_topup">Coin recharges</option>
             <option value="subscription">Subscription</option>
             <option value="purchase">Purchase fees</option>
             <option value="cart_purchase">Cart order fees</option>
@@ -8414,25 +8526,29 @@ const PlatformWalletView = ({ token, onReload }) => {
             <option value="event_ticket">Event tickets</option>
             <option value="platform_withdrawal">Withdrawals</option>
           </select>
-          <select className="text-sm rounded-lg border px-3 py-2" style={{ borderColor: '#E2E8F0' }} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+          <select className="text-sm rounded-lg border px-3 py-2" style={{ borderColor: '#E2E8F0' }} value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}>
             <option>All Statuses</option>
             <option value="completed">Completed</option>
             <option value="pending">Pending</option>
             <option value="failed">Failed</option>
+            <option value="review">Under review</option>
             <option value="canceled">Canceled</option>
+            <option value="refunded">Refunded</option>
           </select>
-          <input type="date" className="text-sm rounded-lg border px-3 py-2" style={{ borderColor: '#E2E8F0' }} value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+          <input type="date" className="text-sm rounded-lg border px-3 py-2" style={{ borderColor: '#E2E8F0' }} value={startDate} onChange={(e) => { setStartDate(e.target.value); setPage(1); }} />
           <span className="text-sm" style={{ color: '#64748B' }}>to</span>
-          <input type="date" className="text-sm rounded-lg border px-3 py-2" style={{ borderColor: '#E2E8F0' }} value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+          <input type="date" className="text-sm rounded-lg border px-3 py-2" style={{ borderColor: '#E2E8F0' }} value={endDate} onChange={(e) => { setEndDate(e.target.value); setPage(1); }} />
         </div>
 
+        <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
             <tr className="text-left" style={{ color: '#64748B' }}>
               <th className="p-4">Type</th>
+              <th className="p-4">Account</th>
               <th className="p-4">Amount</th>
               <th className="p-4">Status</th>
-              <th className="p-4">Date</th>
+              <th className="p-4">Date and time</th>
             </tr>
           </thead>
           <tbody>
@@ -8440,18 +8556,44 @@ const PlatformWalletView = ({ token, onReload }) => {
               const tone = STATUS_TONE_PLATFORM[t.status] || STATUS_TONE_PLATFORM.pending;
               return (
                 <tr key={t.id} className="border-t" style={{ borderColor: '#F1F5F9' }}>
-                  <td className="p-4 font-semibold" style={{ color: '#0F172A' }}>{TYPE_LABELS_PLATFORM[t.type] || t.type}</td>
-                  <td className="p-4 font-semibold" style={{ color: '#0F172A' }}>{formatUgx(PLATFORM_FEE_TYPES.includes(t.type) ? t.fee : t.netAmount)}</td>
-                  <td className="p-4"><span className={`inline-flex px-2.5 py-1 rounded-full text-xs font-semibold ${tone.bg} ${tone.fg}`}>{normalizeStatus(t.status)}</span></td>
-                  <td className="p-4" style={{ color: '#64748B' }}>{formatDateShort(t.createdAt)}</td>
+                  <td className="p-4 font-semibold text-slate-900">
+                    {TYPE_LABELS_PLATFORM[t.type] || t.type}
+                    {t.coins != null && <p className="text-xs font-normal text-slate-600">{t.coins} coins</p>}
+                    {Number(t.coinAmount) > 0 && <p className="text-xs font-normal text-slate-600">{formatUgx(t.coinAmount)} from coin recharges</p>}
+                    {t.reference && <p className="mt-1 text-xs font-normal text-slate-600 break-all">{t.reference}</p>}
+                  </td>
+                  <td className="p-4 text-slate-900">
+                    {t.account?.name || '—'}
+                    {t.account?.email && <p className="text-xs text-slate-600">{t.account.email}</p>}
+                  </td>
+                  <td className="p-4 font-semibold whitespace-nowrap text-slate-900">{formatUgx(PLATFORM_FEE_TYPES.includes(t.type) ? t.fee : t.netAmount)}</td>
+                  <td className="p-4">
+                    <span className={`inline-flex px-2.5 py-1 rounded-full text-xs font-semibold ${tone.bg} ${tone.fg}`}>
+                      {t.payoutUnknown ? 'Awaiting reconciliation' : normalizeStatus(t.status)}
+                    </span>
+                  </td>
+                  <td className="p-4 text-slate-600 whitespace-nowrap">
+                    {kampalaTimestamp(t.createdAt)}
+                    {t.coinSettledAt && <p className="text-xs">Confirmed {kampalaTimestamp(t.coinSettledAt)}</p>}
+                  </td>
                 </tr>
               );
             })}
             {!loading && !transactions.length ? (
-              <tr><td colSpan="4" className="p-8 text-center" style={{ color: '#64748B' }}>No transactions found.</td></tr>
+              <tr><td colSpan="5" className="p-8 text-center" style={{ color: '#64748B' }}>No transactions found.</td></tr>
             ) : null}
           </tbody>
         </table>
+        </div>
+        {totalTransactions > 50 && (
+          <div className="flex items-center justify-end gap-3 border-t border-slate-200 p-4 text-sm">
+            <button type="button" disabled={page === 1 || loading} onClick={() => setPage(page - 1)}
+              className="rounded-lg border border-slate-200 px-3 py-1.5 disabled:opacity-40">Previous</button>
+            <span>Page {page} of {Math.ceil(totalTransactions / 50)}</span>
+            <button type="button" disabled={page * 50 >= totalTransactions || loading} onClick={() => setPage(page + 1)}
+              className="rounded-lg border border-slate-200 px-3 py-1.5 disabled:opacity-40">Next</button>
+          </div>
+        )}
       </div>
 
       {withdrawOpen ? (
@@ -8480,6 +8622,7 @@ const PlatformWalletView = ({ token, onReload }) => {
                 <option value="contact_unlock">Contact unlock</option>
                 <option value="subscription">Subscription</option>
                 <option value="purchase">Purchase fees</option>
+                <option value="coin_topup">Coin recharges</option>
               </select>
             </label>
             <label className="block text-sm font-semibold" style={{ color: '#0F172A' }}>
