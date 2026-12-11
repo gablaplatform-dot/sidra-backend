@@ -21,7 +21,7 @@ class ListingDetailShimmer extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Listing details'),
-        actions: [if (feedback case final widget?) widget],
+        actions: [?feedback],
       ),
       body: Semantics(
         label: 'Loading listing details',

@@ -482,7 +482,7 @@ class _ServiceDetailBodyState extends ConsumerState<_ServiceDetailBody> {
                     tooltip: 'Back',
                   ),
                   const Spacer(),
-                  if (widget.headerFeedback case final feedback?) feedback,
+                  ?widget.headerFeedback,
                   _circleIcon(
                     Icons.ios_share_outlined,
                     () => shareGablaItem(
