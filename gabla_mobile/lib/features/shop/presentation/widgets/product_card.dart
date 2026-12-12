@@ -4,6 +4,7 @@ import '../../../../core/motion/artwork_hero.dart';
 import '../../../../core/motion/design_transitions.dart';
 import '../../../../core/theme/app_theme_style.dart';
 import '../../../../core/utils/money.dart';
+import '../../../../core/widgets/directory_widgets.dart';
 import '../../../cart/application/cart_controller.dart';
 import '../../application/commerce_providers.dart';
 import '../../domain/product.dart';
@@ -32,7 +33,9 @@ class _ProductCardState extends ConsumerState<ProductCard> {
     final style = commerceStyle(ref);
     final c = Theme.of(context).colorScheme;
     final inCart = ref.watch(cartControllerProvider).containsKey(p.id);
-    final radius = commerceRadius(style);
+    final radius = widget.listView ? 12.0 : commerceRadius(style);
+    final text = widget.listView ? directoryInk : c.onSurface;
+    final secondary = widget.listView ? directoryMuted : c.onSurfaceVariant;
     final open = () =>
         widget.onTap(ProductNavigation(product: p, heroTag: _heroTag));
     final image = ClipRRect(
@@ -79,30 +82,36 @@ class _ProductCardState extends ConsumerState<ProductCard> {
               p.providerName!,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 10, color: c.onSurfaceVariant),
+              style: TextStyle(fontSize: 10, color: secondary),
             ),
           const SizedBox(height: 4),
           Text(
             p.name,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: Theme.of(
-              context,
-            ).textTheme.titleSmall?.copyWith(fontSize: 14, height: 1.2),
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+              fontSize: 14,
+              height: 1.2,
+              color: text,
+            ),
           ),
           const SizedBox(height: 7),
           Text(
             p.price > 0 ? formatUgx(p.price) : 'Contact for price',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+            style: TextStyle(
+              fontWeight: FontWeight.w800,
+              fontSize: 14,
+              color: text,
+            ),
           ),
           if (p.isOnSale)
             Text(
               formatUgx(p.originalPrice),
               style: TextStyle(
                 fontSize: 10,
-                color: c.onSurfaceVariant,
+                color: secondary,
                 decoration: TextDecoration.lineThrough,
               ),
             ),
@@ -113,7 +122,7 @@ class _ProductCardState extends ConsumerState<ProductCard> {
                 p.district!,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 10, color: c.onSurfaceVariant),
+                style: TextStyle(fontSize: 10, color: secondary),
               ),
             ),
           const SizedBox(height: 10),
@@ -156,14 +165,20 @@ class _ProductCardState extends ConsumerState<ProductCard> {
         button: true,
         label: 'View ${p.name}',
         child: Material(
-          color: c.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(radius),
+          color: widget.listView ? Colors.white : c.surfaceContainerLow,
+          shape: widget.listView
+              ? directoryRowShape
+              : RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(radius),
+                ),
           child: InkWell(
             borderRadius: BorderRadius.circular(radius),
             onTap: open,
             child: Padding(
               padding: EdgeInsets.all(
-                style == AppThemeStyle.discover || style == AppThemeStyle.orbit
+                widget.listView ||
+                        style == AppThemeStyle.discover ||
+                        style == AppThemeStyle.orbit
                     ? 8
                     : 0,
               ),

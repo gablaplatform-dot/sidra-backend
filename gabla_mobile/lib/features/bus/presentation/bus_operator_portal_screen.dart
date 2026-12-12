@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import '../../../core/widgets/directory_widgets.dart';
 import '../../../core/location/google_place_picker.dart';
 import '../../../core/media/media_upload_button.dart';
 import '../../../core/network/network_providers.dart';
@@ -125,7 +126,7 @@ class _BusOperatorPortalScreenState
                 ),
               ),
               for (final s in _operatorSections.entries)
-                ListTile(
+                DirectoryListTile(
                   selected: s.key == widget.section,
                   title: Text(s.value),
                   trailing: const Icon(Icons.chevron_right),
@@ -134,7 +135,7 @@ class _BusOperatorPortalScreenState
                     context.go('/bus/operator/${s.key}');
                   },
                 ),
-              ListTile(
+              DirectoryListTile(
                 title: const Text('Back to Gabla'),
                 leading: const Icon(Icons.home_outlined),
                 onTap: () => context.go('/home'),
@@ -235,7 +236,7 @@ class _BusOperatorPortalScreenState
       for (final section in _operatorSections.entries.where(
         (s) => s.key != 'dashboard',
       ))
-        ListTile(
+        DirectoryListTile(
           title: Text(section.value),
           trailing: const Icon(Icons.arrow_forward),
           onTap: () => context.go('/bus/operator/${section.key}'),
@@ -740,7 +741,7 @@ class _BusOperatorPortalScreenState
     ),
     const CommerceTitle('Passenger manifest'),
     for (final p in t['passengers'] as List? ?? [])
-      ListTile(
+      DirectoryListTile(
         contentPadding: EdgeInsets.zero,
         leading: CircleAvatar(child: Text('${p['seatNumber'] ?? '—'}')),
         title: Text('${p['passengerName']}'),
@@ -785,7 +786,7 @@ class _BusOperatorPortalScreenState
               Text('${b['passengerPhone'] ?? ''}'),
               Text(formatUgx(num.tryParse('${b['total']}'))),
               for (final t in b['tickets'] as List? ?? [])
-                ListTile(
+                DirectoryListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.confirmation_number_outlined),
                   title: Text('${t['ticketNumber']}'),
@@ -869,7 +870,7 @@ class _BusOperatorPortalScreenState
         icon: Icons.people_outline,
       ),
     for (final c in workspaceItems(d))
-      ListTile(
+      DirectoryListTile(
         contentPadding: EdgeInsets.zero,
         leading: const CircleAvatar(child: Icon(Icons.person_outline)),
         title: Text('${c['name']}'),
@@ -973,7 +974,7 @@ class _BusOperatorPortalScreenState
         icon: Icons.payments_outlined,
       ),
     for (final p in workspaceItems(d))
-      ListTile(
+      DirectoryListTile(
         contentPadding: EdgeInsets.zero,
         title: Text(formatUgx(num.tryParse('${p['amount']}'))),
         subtitle: Text('${p['phone']}'),

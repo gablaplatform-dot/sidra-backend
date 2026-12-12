@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/directory_widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -106,21 +107,16 @@ class RideProfileScreen extends ConsumerWidget {
                   if (user?.email.isNotEmpty == true)
                     Padding(
                       padding: const EdgeInsets.only(top: 2),
-                      child: Text(
-                        user!.email,
-                        style: RideBookingTheme.caption,
-                      ),
+                      child: Text(user!.email, style: RideBookingTheme.caption),
                     ),
                 ],
               ),
             ),
             const SizedBox(height: 28),
             Expanded(
-              child: ListView.separated(
+              child: ListView.builder(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 itemCount: entries.length + 1,
-                separatorBuilder: (_, _) =>
-                    const Divider(color: RideBookingTheme.divider, height: 1),
                 itemBuilder: (context, index) {
                   if (index == entries.length) {
                     return Padding(
@@ -130,14 +126,20 @@ class RideProfileScreen extends ConsumerWidget {
                         label: 'Logout',
                         color: RideBookingTheme.danger,
                         onTap: () async {
-                          await ref.read(authControllerProvider.notifier).signOut();
+                          await ref
+                              .read(authControllerProvider.notifier)
+                              .signOut();
                           if (context.mounted) context.go('/home');
                         },
                       ),
                     );
                   }
                   final (icon, label, onTap) = entries[index];
-                  return _RideProfileRow(icon: icon, label: label, onTap: onTap);
+                  return _RideProfileRow(
+                    icon: icon,
+                    label: label,
+                    onTap: onTap,
+                  );
                 },
               ),
             ),
@@ -163,32 +165,14 @@ class _RideProfileRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        child: Row(
-          children: [
-            Icon(icon, color: color, size: 20),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Text(
-                label,
-                style: TextStyle(
-                  color: color,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            if (color == RideBookingTheme.textPrimary)
-              const Icon(
-                Icons.chevron_right_rounded,
-                color: RideBookingTheme.textMuted,
-              ),
-          ],
-        ),
+    final destructive = color == RideBookingTheme.danger;
+    return DirectoryListTile(
+      leading: Icon(icon, color: destructive ? const Color(0xFF9F2935) : null),
+      title: Text(
+        label,
+        style: destructive ? const TextStyle(color: Color(0xFF9F2935)) : null,
       ),
+      onTap: onTap,
     );
   }
 }

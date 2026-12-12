@@ -2,11 +2,13 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/utils/money.dart';
 import '../../core/widgets/async_value_view.dart';
+import '../../core/widgets/directory_widgets.dart';
 import '../shop/presentation/commerce_widgets.dart';
 import 'professional_data.dart';
 
@@ -54,7 +56,6 @@ class _ProfessionalsScreenState extends ConsumerState<ProfessionalsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     final typing = _search.text.trim().isNotEmpty;
     final search = professionalSearchProvider((text: _query, enhance: false));
     final enhanced = _enhance
@@ -66,66 +67,87 @@ class _ProfessionalsScreenState extends ConsumerState<ProfessionalsScreen> {
     final animation = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 260);
-    return Scaffold(
-      appBar: AppBar(title: const Text('Professionals')),
-      body: SafeArea(
-        top: false,
-        child: ListView(
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.fromLTRB(18, 6, 18, 28),
-          children: [
-            AnimatedSize(
-              duration: animation,
-              curve: Curves.easeInOutCubic,
-              alignment: Alignment.topCenter,
-              child: typing
-                  ? const SizedBox(width: double.infinity)
-                  : const _PortraitOrbit(),
+    return Theme(
+      data: ThemeData.light(),
+      child: Scaffold(
+        backgroundColor: directoryCanvas,
+        appBar: AppBar(
+          title: const Text(
+            'Professionals',
+            style: TextStyle(
+              fontFamily: 'Inter',
+              fontSize: 19,
+              fontWeight: FontWeight.w700,
             ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: _search,
-              textInputAction: TextInputAction.search,
-              maxLength: 120,
-              onChanged: _change,
-              onSubmitted: (input) {
-                _debounce?.cancel();
-                _enhanceTimer?.cancel();
-                setState(() {
-                  _query = input.trim();
-                  _enhance = _query.length >= 3;
-                });
-              },
-              decoration: InputDecoration(
-                counterText: '',
-                labelText: 'Search professionals',
-                hintText: 'Try doctor, legal advice or a name',
-                filled: true,
-                fillColor: colors.surfaceContainerHighest,
-                prefixIcon: Icon(
-                  Icons.search_rounded,
-                  color: colors.onSurfaceVariant,
+          ),
+          backgroundColor: directoryCanvas,
+          foregroundColor: directoryInk,
+          scrolledUnderElevation: 0,
+          systemOverlayStyle: SystemUiOverlayStyle.dark.copyWith(
+            systemNavigationBarColor: directoryCanvas,
+            systemNavigationBarIconBrightness: Brightness.dark,
+          ),
+        ),
+        body: SafeArea(
+          top: false,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 6, 16, 14),
+                child: DirectorySearch(
+                  hint: 'Search professionals',
+                  controller: _search,
+                  maxLength: 120,
+                  onChanged: _change,
+                  onSubmitted: (input) {
+                    _debounce?.cancel();
+                    _enhanceTimer?.cancel();
+                    setState(() {
+                      _query = input.trim();
+                      _enhance = _query.length >= 3;
+                    });
+                  },
+                  onClear: () {
+                    _search.clear();
+                    _change('');
+                  },
                 ),
-                suffixIcon: typing
-                    ? IconButton(
-                        tooltip: 'Clear search',
-                        icon: const Icon(Icons.close_rounded),
-                        onPressed: () {
-                          _search.clear();
-                          _change('');
-                        },
-                      )
-                    : null,
               ),
-            ),
-            const SizedBox(height: 16),
-            AsyncValueView(
-              value: enhanced == null ? result : AsyncData(enhanced),
-              onRetry: () => ref.invalidate(search),
-              data: (context, data) =>
-                  _SearchResults(result: data, searching: typing),
-            ),
-          ],
+              Expanded(
+                child: ListView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                  children: [
+                    AnimatedSize(
+                      duration: animation,
+                      curve: Curves.easeInOutCubic,
+                      alignment: Alignment.topCenter,
+                      child: typing
+                          ? const SizedBox(width: double.infinity)
+                          : const Padding(
+                              padding: EdgeInsets.only(bottom: 14),
+                              child: _PortraitOrbit(),
+                            ),
+                    ),
+                    AsyncValueView(
+                      value: enhanced == null ? result : AsyncData(enhanced),
+                      onRetry: () => ref.invalidate(search),
+                      loading: const PageLoadingPlaceholder(
+                        color: directoryPanel,
+                      ),
+                      data: (context, data) => _SearchResults(
+                        key: ValueKey(_query),
+                        result: data,
+                        searching: typing,
+                        animationDuration: animation,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -146,32 +168,37 @@ class _PortraitOrbit extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     return Container(
       decoration: BoxDecoration(
-        color: colors.primaryContainer,
-        borderRadius: BorderRadius.circular(28),
+        color: directoryPanel,
+        borderRadius: BorderRadius.circular(22),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 22, 20, 2),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(20, 22, 20, 2),
             child: Text(
               'Find the right professional',
-              style: theme.textTheme.headlineSmall?.copyWith(
-                color: colors.onPrimaryContainer,
-                fontWeight: FontWeight.w800,
+              style: TextStyle(
+                fontFamily: 'Inter',
+                color: directoryInk,
+                fontSize: 23,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -.75,
               ),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 20),
             child: Text(
               'Explore people and services by expertise.',
-              style: TextStyle(color: colors.onPrimaryContainer),
+              style: TextStyle(
+                fontFamily: 'Inter',
+                color: directoryMuted,
+                fontSize: 13,
+              ),
             ),
           ),
           ExcludeSemantics(
@@ -179,7 +206,7 @@ class _PortraitOrbit extends StatelessWidget {
               builder: (context, constraints) {
                 final width = constraints.maxWidth;
                 final scale = math.min(1.22, width / 350);
-                final height = 224 * scale;
+                final height = 210 * scale;
                 return SizedBox(
                   height: height,
                   width: width,
@@ -192,11 +219,7 @@ class _PortraitOrbit extends StatelessWidget {
                             height: diameter * scale,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              border: Border.all(
-                                color: colors.onPrimaryContainer.withValues(
-                                  alpha: .17,
-                                ),
-                              ),
+                              border: Border.all(color: directoryControl),
                             ),
                           ),
                         ),
@@ -214,7 +237,7 @@ class _PortraitOrbit extends StatelessWidget {
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
                                   border: Border.all(
-                                    color: colors.surface,
+                                    color: Colors.white,
                                     width: 2,
                                   ),
                                 ),
@@ -235,18 +258,19 @@ class _PortraitOrbit extends StatelessWidget {
                                     vertical: 3,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: colors.surface,
+                                    color: Colors.white,
                                     borderRadius: BorderRadius.circular(20),
                                   ),
                                   child: FittedBox(
                                     fit: BoxFit.scaleDown,
                                     child: Text(
                                       portrait.title,
-                                      style: theme.textTheme.labelSmall
-                                          ?.copyWith(
-                                            color: colors.onSurface,
-                                            fontWeight: FontWeight.w700,
-                                          ),
+                                      style: const TextStyle(
+                                        fontFamily: 'Inter',
+                                        color: directoryInk,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w700,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -266,127 +290,150 @@ class _PortraitOrbit extends StatelessWidget {
   }
 }
 
-class _SearchResults extends StatelessWidget {
-  const _SearchResults({required this.result, required this.searching});
+class _SearchResults extends StatefulWidget {
+  const _SearchResults({
+    super.key,
+    required this.result,
+    required this.searching,
+    required this.animationDuration,
+  });
 
   final ProfessionalSearch result;
   final bool searching;
+  final Duration animationDuration;
+
+  @override
+  State<_SearchResults> createState() => _SearchResultsState();
+}
+
+class _SearchResultsState extends State<_SearchResults> {
+  final _collapsed = <String>{};
 
   @override
   Widget build(BuildContext context) {
+    final result = widget.result;
     if (result.isEmpty) {
       return Padding(
         padding: const EdgeInsets.all(16),
         child: Text(
-          searching
+          widget.searching
               ? 'No matches. Try another profession, service or name.'
               : 'Profiles will appear here as providers publish them.',
+          style: const TextStyle(fontFamily: 'Inter', color: directoryMuted),
         ),
       );
     }
-    final headings = Theme.of(context).textTheme.titleLarge;
+    final groups = {
+      'categories': (
+        title: widget.searching ? 'Professions' : 'Browse by profession',
+        rows: <Widget>[
+          for (final category in result.categories)
+            DirectoryRow(
+              leading: _ProfessionIcon(profession: category.name),
+              title: category.name,
+              subtitle: category.count == 1
+                  ? '1 professional'
+                  : '${category.count} professionals',
+              onTap: () => context.push(
+                Uri(
+                  path: '$professionalRoot/directory',
+                  queryParameters: {'key': category.key, 'name': category.name},
+                ).toString(),
+              ),
+            ),
+        ],
+      ),
+      'professionals': (
+        title: 'Professionals',
+        rows: <Widget>[
+          for (final profile in result.profiles)
+            DirectoryRow(
+              leading: ClipOval(child: CommerceImage(profile.photo)),
+              title: profile.name,
+              subtitle: '${profile.profession} · ${profile.location}',
+              onTap: () => context.push(professionalPath(profile.id)),
+            ),
+        ],
+      ),
+      'services': (
+        title: 'Services',
+        rows: <Widget>[
+          for (final offer in result.offers)
+            DirectoryRow(
+              leading: ClipOval(child: CommerceImage(offer.photos.firstOrNull)),
+              title: offer.name,
+              subtitle: '${offer.profile!.name} · ${formatUgx(offer.priceUgx)}',
+              onTap: () => context.push(
+                Uri(
+                  path: professionalPath(offer.profile!.id),
+                  queryParameters: {'service': offer.id},
+                ).toString(),
+              ),
+            ),
+        ],
+      ),
+    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final group in result.order) ...[
-          if (group == 'categories' && result.categories.isNotEmpty) ...[
-            Text(
-              searching ? 'Professions' : 'Browse by profession',
-              style: headings,
+        for (final group in result.order)
+          if (groups[group] case final section? when section.rows.isNotEmpty)
+            Padding(
+              key: ValueKey(group),
+              padding: const EdgeInsets.only(bottom: 14),
+              child: DirectorySection(
+                title: section.title,
+                rows: section.rows,
+                expanded: !_collapsed.contains(group),
+                animationDuration: widget.animationDuration,
+                onToggle: () => setState(() {
+                  if (!_collapsed.remove(group)) _collapsed.add(group);
+                }),
+              ),
             ),
-            const SizedBox(height: 8),
-            for (final category in result.categories)
-              _ResultTile(
-                icon: Icons.work_outline_rounded,
-                title: category.name,
-                subtitle: category.count == 1
-                    ? '1 professional'
-                    : '${category.count} professionals',
-                onTap: () => context.push(
-                  Uri(
-                    path: '$professionalRoot/directory',
-                    queryParameters: {
-                      'key': category.key,
-                      'name': category.name,
-                    },
-                  ).toString(),
-                ),
-              ),
-          ],
-          if (group == 'professionals' && result.profiles.isNotEmpty) ...[
-            Text('Professionals', style: headings),
-            const SizedBox(height: 8),
-            for (final profile in result.profiles)
-              _ResultTile(
-                photo: profile.photo,
-                title: profile.name,
-                subtitle: '${profile.profession} · ${profile.location}',
-                onTap: () => context.push(professionalPath(profile.id)),
-              ),
-          ],
-          if (group == 'services' && result.offers.isNotEmpty) ...[
-            Text('Services', style: headings),
-            const SizedBox(height: 8),
-            for (final offer in result.offers)
-              _ResultTile(
-                photo: offer.photos.firstOrNull,
-                title: offer.name,
-                subtitle:
-                    '${offer.profile!.name} · ${formatUgx(offer.priceUgx)}',
-                onTap: () => context.push(
-                  Uri(
-                    path: professionalPath(offer.profile!.id),
-                    queryParameters: {'service': offer.id},
-                  ).toString(),
-                ),
-              ),
-          ],
-        ],
       ],
     );
   }
 }
 
-class _ResultTile extends StatelessWidget {
-  const _ResultTile({
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-    this.icon = Icons.person_outline_rounded,
-    this.photo,
-  });
+class _ProfessionIcon extends StatelessWidget {
+  const _ProfessionIcon({required this.profession});
 
-  final String title, subtitle;
-  final VoidCallback onTap;
-  final IconData icon;
-  final String? photo;
+  final String profession;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Card(
-      elevation: 0,
-      color: colors.surfaceContainer,
-      clipBehavior: Clip.antiAlias,
-      margin: const EdgeInsets.only(bottom: 8),
-      child: ListTile(
-        leading: photo == null
-            ? CircleAvatar(
-                backgroundColor: colors.primaryContainer,
-                foregroundColor: colors.onPrimaryContainer,
-                child: Icon(icon),
-              )
-            : ClipOval(
-                child: SizedBox.square(
-                  dimension: 43,
-                  child: CommerceImage(photo),
-                ),
-              ),
-        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-        subtitle: Text(subtitle),
-        trailing: const Icon(Icons.chevron_right_rounded),
-        onTap: onTap,
+    final (icon, fill, ink) = switch (profession.toLowerCase()) {
+      'architect' => (
+        Icons.architecture_rounded,
+        const Color(0xFFE5DEFF),
+        const Color(0xFF5037A3),
       ),
+      'doctor' => (
+        Icons.medical_services_rounded,
+        const Color(0xFFD9F4EE),
+        const Color(0xFF006C58),
+      ),
+      'lawyer' => (
+        Icons.gavel_rounded,
+        const Color(0xFFFFEBCB),
+        const Color(0xFF80500C),
+      ),
+      'photographer' => (
+        Icons.camera_alt_rounded,
+        const Color(0xFFDDEAFF),
+        const Color(0xFF25569A),
+      ),
+      _ => (
+        Icons.work_rounded,
+        const Color(0xFFF7DFED),
+        const Color(0xFF873F70),
+      ),
+    };
+    return CircleAvatar(
+      backgroundColor: fill,
+      foregroundColor: ink,
+      child: Icon(icon, size: 22),
     );
   }
 }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pdfrx/pdfrx.dart';
+import '../../../core/widgets/directory_widgets.dart';
 import '../../../core/discovery/discovery_widgets.dart';
 import '../../../core/location/google_place_picker.dart';
 import '../../../core/media/media_upload_button.dart';
@@ -362,7 +363,7 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
       ),
       if (gallery.isEmpty) const Text('Add photos or videos of your business.'),
       for (final u in gallery)
-        ListTile(
+        DirectoryListTile(
           leading: Icon(
             isVideoUrl(u) ? Icons.videocam_outlined : Icons.image_outlined,
           ),
@@ -612,7 +613,7 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
       : Column(
           children: [
             for (final r in workspaceItems(data))
-              ListTile(
+              DirectoryListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.receipt_long_outlined),
                 title: Text(formatUgx(num.tryParse('${r['amount'] ?? 0}'))),
@@ -756,7 +757,7 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
           icon: Icons.category_outlined,
         ),
       for (final row in items)
-        ListTile(
+        DirectoryListTile(
           title: Text('${row['name']}'),
           leading: const Icon(Icons.folder_outlined),
           trailing: PopupMenuButton<String>(
@@ -901,7 +902,7 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
         if ((data[entry.key] as List? ?? []).isNotEmpty) ...[
           CommerceTitle(entry.value),
           for (final row in data[entry.key] as List)
-            ListTile(
+            DirectoryListTile(
               contentPadding: EdgeInsets.zero,
               title: Text('${row['name'] ?? row['type'] ?? 'Listing'}'),
               trailing: Text('${row['count'] ?? row['views'] ?? 0}'),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
+import '../../core/widgets/directory_widgets.dart';
 
 import '../../core/network/network_providers.dart';
 import '../../core/utils/money.dart';
@@ -63,7 +64,7 @@ class CoinWalletScreen extends ConsumerWidget {
           children: [
             Text('Top up coins', style: Theme.of(context).textTheme.titleLarge),
             for (final pack in packs)
-              ListTile(
+              DirectoryListTile(
                 leading: const CoinArt(),
                 title: Text('$pack coins'),
                 trailing: Text(formatUgx((pack * rate).toDouble())),
@@ -190,7 +191,7 @@ class CoinWalletScreen extends ConsumerWidget {
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                   for (final payment in topups)
-                    ListTile(
+                    DirectoryListTile(
                       contentPadding: EdgeInsets.zero,
                       leading: const CoinArt(),
                       title: Text('${payment['coins']} coins'),

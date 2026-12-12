@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import '../../../core/widgets/directory_widgets.dart';
 import '../../../core/mobility/mobility_layout.dart';
 import '../../../core/motion/design_transitions.dart';
 import '../../../core/utils/money.dart';
@@ -317,14 +318,14 @@ class _TownPickerState extends State<_TownPicker> {
               child: ListView(
                 children: [
                   for (final p in results)
-                    ListTile(
+                    DirectoryListTile(
                       leading: const Icon(Icons.location_on_outlined),
                       title: Text(p),
                       onTap: () => Navigator.pop(context, p),
                     ),
                   if (_query.trim().isNotEmpty &&
                       !results.contains(_query.trim()))
-                    ListTile(
+                    DirectoryListTile(
                       title: Text('Search for “${_query.trim()}”'),
                       trailing: const Icon(Icons.arrow_forward),
                       onTap: () => Navigator.pop(context, _query.trim()),

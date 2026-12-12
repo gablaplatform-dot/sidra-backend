@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../../core/widgets/directory_widgets.dart';
 import '../../../core/network/network_providers.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/theme/app_theme_style.dart';
@@ -57,7 +58,7 @@ class ProviderContactPanel extends ConsumerWidget {
           String value,
           String type,
           String href,
-        ) => ListTile(
+        ) => DirectoryListTile(
           contentPadding: EdgeInsets.zero,
           leading: Icon(icon),
           title: Text(label, style: Theme.of(context).textTheme.labelSmall),

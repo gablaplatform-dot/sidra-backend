@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:pdfrx/pdfrx.dart';
+import '../../../core/widgets/directory_widgets.dart';
 import '../../../core/network/network_providers.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/widgets/order_updates.dart';
@@ -336,7 +337,7 @@ class OrderReceiptCard extends ConsumerWidget {
               ),
             ),
           for (final doc in order.documents)
-            ListTile(
+            DirectoryListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.description_outlined),
               title: Text(

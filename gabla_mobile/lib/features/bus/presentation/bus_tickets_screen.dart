@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import '../../../core/widgets/directory_widgets.dart';
 import '../../../core/widgets/page_band.dart';
 import '../../../core/mobility/mobility_layout.dart';
 import '../../../core/motion/design_transitions.dart';
@@ -164,7 +165,7 @@ class _BusTicketsScreenState extends ConsumerState<BusTicketsScreen> {
             ),
           ),
           if (messages.isNotEmpty)
-            ListTile(
+            DirectoryListTile(
               leading: const Icon(Icons.campaign_outlined),
               title: Text('${messages.length} journey updates'),
               trailing: const Icon(Icons.chevron_right),
@@ -176,7 +177,7 @@ class _BusTicketsScreenState extends ConsumerState<BusTicketsScreen> {
                   padding: const EdgeInsets.all(20),
                   children: [
                     for (final m in messages)
-                      ListTile(
+                      DirectoryListTile(
                         title: Text('${m['title']}'),
                         subtitle: Text('${m['message']}'),
                       ),
@@ -355,7 +356,7 @@ class _BusTicketsScreenState extends ConsumerState<BusTicketsScreen> {
           if (b.status == 'confirmed')
             Padding(
               padding: const EdgeInsets.only(top: 12),
-              child: ListTile(
+              child: DirectoryListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: Icon(
                   ['bus_confirmed', 'handed_over'].contains(b.operationStatus)

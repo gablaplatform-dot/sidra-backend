@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../../core/widgets/directory_widgets.dart';
 import 'community_design.dart';
 import '../../../core/location/google_route_map.dart';
 import '../../../core/media/sound_video_screen.dart';
@@ -1009,7 +1010,7 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
                 ),
               if (event) ...[
                 const SizedBox(height: 14),
-                ListTile(
+                DirectoryListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.calendar_month_outlined),
                   title: Text(eventDate(post)),
@@ -1105,7 +1106,7 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
                 ),
               ],
               if ('${details['phone'] ?? ''}'.isNotEmpty)
-                ListTile(
+                DirectoryListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.phone_outlined),
                   title: Text('${details['phone']}'),
@@ -1114,7 +1115,7 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
                   ),
                 ),
               if ('${details['email'] ?? ''}'.isNotEmpty)
-                ListTile(
+                DirectoryListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.mail_outline),
                   title: Text('${details['email']}'),

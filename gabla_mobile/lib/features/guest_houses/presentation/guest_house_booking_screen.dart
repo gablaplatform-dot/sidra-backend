@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
+import '../../../core/widgets/directory_widgets.dart';
 
 import '../../../core/widgets/async_value_view.dart';
 import '../../shop/presentation/listing_detail_shimmer.dart';
@@ -278,7 +279,7 @@ class _GuestHouseBookingScreenState
             ),
           ),
           if (total > 0)
-            ListTile(
+            DirectoryListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Estimated stay total'),
               subtitle: Text(

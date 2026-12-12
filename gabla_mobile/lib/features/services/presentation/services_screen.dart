@@ -2,14 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/widgets/directory_widgets.dart';
 import '../../guest_houses/domain/guest_house.dart';
 import '../../professionals/professional_data.dart';
-
-const _canvas = Color(0xFFF5F5F5);
-const _panel = Color(0xFFECECEC);
-const _control = Color(0xFFE1E1E1);
-const _ink = Color(0xFF161616);
-const _muted = Color(0xFF646464);
 
 typedef _ServiceEntry = ({
   String name,
@@ -106,7 +101,7 @@ class _ServicesScreenState extends State<ServicesScreen> {
                 'Filter services',
                 style: TextStyle(
                   fontFamily: 'Inter',
-                  color: _ink,
+                  color: directoryInk,
                   fontSize: 21,
                   fontWeight: FontWeight.w700,
                 ),
@@ -116,15 +111,18 @@ class _ServicesScreenState extends State<ServicesScreen> {
               ListTile(
                 title: Text(
                   group?.title ?? 'All services',
-                  style: const TextStyle(fontFamily: 'Inter', color: _ink),
+                  style: const TextStyle(
+                    fontFamily: 'Inter',
+                    color: directoryInk,
+                  ),
                 ),
                 selected: group == _filter,
-                selectedTileColor: _panel,
+                selectedTileColor: directoryPanel,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
                 trailing: group == _filter
-                    ? const Icon(Icons.check_rounded, color: _ink)
+                    ? const Icon(Icons.check_rounded, color: directoryInk)
                     : null,
                 onTap: () => Navigator.pop(context, (group: group)),
               ),
@@ -163,22 +161,25 @@ class _ServicesScreenState extends State<ServicesScreen> {
         : const Duration(milliseconds: 200);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark.copyWith(
-        systemNavigationBarColor: _canvas,
+        systemNavigationBarColor: directoryCanvas,
         systemNavigationBarIconBrightness: Brightness.dark,
       ),
       child: Scaffold(
-        backgroundColor: _canvas,
+        backgroundColor: directoryCanvas,
         body: SafeArea(
           bottom: false,
           child: Column(
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-                child: _ServicesSearch(
+                child: DirectorySearch(
+                  hint: 'Search services',
                   controller: _search,
-                  filtering: _filter != null,
                   onChanged: _updateQuery,
-                  onFilter: _showFilters,
+                  trailing: _ServiceFilterButton(
+                    filtering: _filter != null,
+                    onFilter: _showFilters,
+                  ),
                   onClear: () {
                     _search.clear();
                     _updateQuery('');
@@ -201,7 +202,7 @@ class _ServicesScreenState extends State<ServicesScreen> {
                               'No matching services',
                               style: TextStyle(
                                 fontFamily: 'Inter',
-                                color: _ink,
+                                color: directoryInk,
                                 fontSize: 17,
                                 fontWeight: FontWeight.w700,
                               ),
@@ -211,12 +212,12 @@ class _ServicesScreenState extends State<ServicesScreen> {
                               'Try another search or clear the filters.',
                               style: TextStyle(
                                 fontFamily: 'Inter',
-                                color: _muted,
+                                color: directoryMuted,
                               ),
                             ),
                             TextButton(
                               style: TextButton.styleFrom(
-                                foregroundColor: _ink,
+                                foregroundColor: directoryInk,
                               ),
                               onPressed: () {
                                 _search.clear();
@@ -234,9 +235,22 @@ class _ServicesScreenState extends State<ServicesScreen> {
                     for (final MapEntry(:key, :value) in matches.entries)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 14),
-                        child: _ServiceSection(
+                        child: DirectorySection(
                           title: key.title,
-                          entries: value,
+                          rows: [
+                            for (final entry in value)
+                              DirectoryRow(
+                                title: entry.name,
+                                subtitle: entry.subtitle,
+                                leading: Image.asset(
+                                  'assets/artwork/${entry.artwork}.webp',
+                                  excludeFromSemantics: true,
+                                  errorBuilder: (_, _, _) =>
+                                      Icon(entry.fallback, color: directoryInk),
+                                ),
+                                onTap: () => context.push(entry.route),
+                              ),
+                          ],
                           expanded: !_collapsed.contains(key),
                           animationDuration: duration,
                           onToggle: () => setState(() {
@@ -256,237 +270,34 @@ class _ServicesScreenState extends State<ServicesScreen> {
   }
 }
 
-class _ServicesSearch extends StatelessWidget {
-  const _ServicesSearch({
-    required this.controller,
-    required this.filtering,
-    required this.onChanged,
-    required this.onFilter,
-    required this.onClear,
-  });
+class _ServiceFilterButton extends StatelessWidget {
+  const _ServiceFilterButton({required this.filtering, required this.onFilter});
 
-  final TextEditingController controller;
   final bool filtering;
-  final ValueChanged<String> onChanged;
-  final VoidCallback onFilter, onClear;
+  final VoidCallback onFilter;
 
   @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(14),
-      child: Row(
-        children: [
-          Expanded(
-            child: TextField(
-              controller: controller,
-              onChanged: onChanged,
-              cursorColor: _ink,
-              textInputAction: TextInputAction.search,
-              style: const TextStyle(
-                fontFamily: 'Inter',
-                color: _ink,
-                fontSize: 15,
-              ),
-              decoration: const InputDecoration(
-                hintText: 'Search services',
-                hintStyle: TextStyle(fontFamily: 'Inter', color: _muted),
-                prefixIcon: Icon(Icons.search_rounded, color: _ink, size: 21),
-                prefixIconConstraints: BoxConstraints(minWidth: 46),
-                contentPadding: EdgeInsets.symmetric(vertical: 14),
-                filled: false,
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-              ),
-            ),
-          ),
-          if (controller.text.isNotEmpty)
-            IconButton(
-              tooltip: 'Clear search',
-              onPressed: onClear,
-              icon: const Icon(Icons.close, color: _muted, size: 19),
-            ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 5),
-            child: IconButton(
-              tooltip: filtering ? 'Filters applied' : 'Filter services',
-              onPressed: onFilter,
-              style: IconButton.styleFrom(
-                foregroundColor: filtering ? _ink : Colors.white,
-                padding: EdgeInsets.zero,
-              ),
-              icon: Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: filtering ? _control : _ink,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                alignment: Alignment.center,
-                child: Icon(
-                  Icons.sort_rounded,
-                  size: 20,
-                  color: filtering ? _ink : Colors.white,
-                ),
-              ),
-            ),
-          ),
-        ],
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 5),
+    child: IconButton(
+      tooltip: filtering ? 'Filters applied' : 'Filter services',
+      onPressed: onFilter,
+      style: IconButton.styleFrom(
+        foregroundColor: filtering ? directoryInk : Colors.white,
+        padding: EdgeInsets.zero,
       ),
-    );
-  }
-}
-
-class _ServiceSection extends StatelessWidget {
-  const _ServiceSection({
-    required this.title,
-    required this.entries,
-    required this.expanded,
-    required this.onToggle,
-    required this.animationDuration,
-  });
-
-  final String title;
-  final List<_ServiceEntry> entries;
-  final bool expanded;
-  final VoidCallback onToggle;
-  final Duration animationDuration;
-
-  @override
-  Widget build(BuildContext context) => Material(
-    color: _panel,
-    shape: RoundedRectangleBorder(
-      side: const BorderSide(color: Color(0xFFE5E5E5)),
-      borderRadius: BorderRadius.circular(22),
-    ),
-    clipBehavior: Clip.antiAlias,
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Semantics(
-            button: true,
-            expanded: expanded,
-            child: InkWell(
-              onTap: onToggle,
-              borderRadius: BorderRadius.circular(12),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(4, 8, 2, 8),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        title,
-                        style: const TextStyle(
-                          fontFamily: 'Inter',
-                          color: _ink,
-                          fontSize: 24,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.9,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        color: _control,
-                        borderRadius: BorderRadius.circular(9),
-                      ),
-                      child: Icon(
-                        expanded
-                            ? Icons.keyboard_arrow_up_rounded
-                            : Icons.keyboard_arrow_down_rounded,
-                        size: 20,
-                        color: _muted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          AnimatedSize(
-            duration: animationDuration,
-            alignment: Alignment.topCenter,
-            curve: Curves.easeOutCubic,
-            child: expanded
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final item in entries)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8),
-                          child: _ServiceRow(entry: item),
-                        ),
-                    ],
-                  )
-                : const SizedBox(width: double.infinity),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
-class _ServiceRow extends StatelessWidget {
-  const _ServiceRow({required this.entry});
-
-  final _ServiceEntry entry;
-
-  @override
-  Widget build(BuildContext context) => Material(
-    color: Colors.white,
-    borderRadius: BorderRadius.circular(15),
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: () => context.push(entry.route),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(10, 10, 12, 10),
-        child: Row(
-          children: [
-            Image.asset(
-              'assets/artwork/${entry.artwork}.webp',
-              width: 44,
-              height: 44,
-              excludeFromSemantics: true,
-              errorBuilder: (_, _, _) => SizedBox.square(
-                dimension: 44,
-                child: Icon(entry.fallback, color: _ink),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    entry.name,
-                    style: const TextStyle(
-                      fontFamily: 'Inter',
-                      color: _ink,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    entry.subtitle,
-                    style: const TextStyle(
-                      fontFamily: 'Inter',
-                      color: _muted,
-                      fontSize: 13,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 6),
-            const Icon(Icons.chevron_right_rounded, color: _muted, size: 18),
-          ],
+      icon: Container(
+        width: 38,
+        height: 38,
+        decoration: BoxDecoration(
+          color: filtering ? directoryControl : directoryInk,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        alignment: Alignment.center,
+        child: Icon(
+          Icons.sort_rounded,
+          size: 20,
+          color: filtering ? directoryInk : Colors.white,
         ),
       ),
     ),
@@ -509,7 +320,7 @@ class _ServicesDock extends StatelessWidget {
       (label: 'Account', icon: Icons.account_circle_outlined, path: '/profile'),
     ];
     return Material(
-      color: _canvas,
+      color: directoryCanvas,
       child: SafeArea(
         top: false,
         child: Padding(
@@ -530,12 +341,12 @@ class _ServicesDock extends StatelessWidget {
                           context.push(item.path);
                         }
                       },
-                      color: _ink,
+                      color: directoryInk,
                       icon: item.path == '/services'
                           ? Container(
                               padding: const EdgeInsets.all(6),
                               decoration: BoxDecoration(
-                                color: _ink,
+                                color: directoryInk,
                                 borderRadius: BorderRadius.circular(9),
                               ),
                               child: Icon(

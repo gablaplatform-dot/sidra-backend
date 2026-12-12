@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/font_group.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../../core/widgets/directory_widgets.dart';
 import '../../../core/location/google_place_picker.dart';
 import '../../../core/location/journey_map.dart';
 import '../../../core/location/map_mode.dart';
@@ -537,11 +538,8 @@ class _RideScreenState extends ConsumerState<RideScreen> {
       elevation: 0,
       color: c.surfaceContainerHighest,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: ListTile(
+      child: DirectoryListTile(
         onTap: s.loading ? null : () => _requestWithDriver(d),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-        ),
         leading: CircleAvatar(
           radius: 22,
           backgroundColor: c.primaryContainer,

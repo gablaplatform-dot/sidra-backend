@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/widgets/directory_widgets.dart';
 
 import '../../../categories/application/category_providers.dart';
 import '../../../categories/domain/category.dart';
@@ -61,14 +62,14 @@ class _CategoryFilterSheet extends ConsumerWidget {
                 data: (items) => ListView(
                   shrinkWrap: true,
                   children: [
-                    ListTile(
+                    DirectoryListTile(
                       leading: const Icon(Icons.apps_rounded),
                       title: const Text('All categories'),
                       trailing: selectedCategoryId == null ? const Icon(Icons.check) : null,
                       onTap: () => _pick(context, null, null),
                     ),
                     for (final Category c in items)
-                      ListTile(
+                      DirectoryListTile(
                         leading: const Icon(Icons.local_offer_outlined),
                         title: Text(c.name),
                         trailing: selectedCategoryId == c.id ? const Icon(Icons.check) : null,

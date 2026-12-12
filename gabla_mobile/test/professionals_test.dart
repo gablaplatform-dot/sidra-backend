@@ -142,6 +142,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.enhancedQueries, ['doctors']);
     expect(find.text('1 professional'), findsOneWidget);
+
+    await tester.tap(find.text('Professions'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 professional'), findsNothing);
+    await tester.tap(find.text('Professions'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 professional'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Clear search'));
+    await tester.pumpAndSettle();
+    expect(find.text('Find the right professional'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

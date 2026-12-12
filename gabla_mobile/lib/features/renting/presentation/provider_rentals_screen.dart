@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/utils/money.dart';
 import '../../../core/widgets/async_value_view.dart';
+import '../../../core/widgets/directory_widgets.dart';
 import '../../guest_houses/domain/guest_house.dart';
 import '../../professionals/professional_data.dart';
 import '../../shop/domain/product.dart';
@@ -15,65 +16,56 @@ class ProviderServicesScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    const destinations = [
+      (
+        'Rentals',
+        'Manage the homes you list for rent',
+        'renting',
+        '/profile/services/rentals',
+      ),
+      (
+        'Guest Houses',
+        'Manage sites, rooms and booking requests',
+        'guest_houses',
+        stayHostRoot,
+      ),
+      (
+        'Professionals',
+        'Manage professional profiles and services',
+        'professionals',
+        professionalManageRoot,
+      ),
+    ];
     return Scaffold(
-      appBar: const CommerceAppBar(title: 'My services'),
+      backgroundColor: directoryCanvas,
+      appBar: AppBar(
+        backgroundColor: directoryCanvas,
+        foregroundColor: directoryInk,
+        title: const Text(
+          'My services',
+          style: TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w700),
+        ),
+      ),
       body: ListView(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.all(16),
         children: [
-          Card(
-            margin: EdgeInsets.zero,
-            color: colors.primaryContainer,
-            elevation: 0,
-            clipBehavior: Clip.antiAlias,
-            child: ListTile(
-              contentPadding: const EdgeInsets.all(16),
-              leading: CircleAvatar(
-                backgroundColor: colors.primary,
-                foregroundColor: colors.onPrimary,
-                child: const Icon(Icons.home_work_rounded),
-              ),
-              title: const Text(
-                'Rentals',
-                style: TextStyle(fontWeight: FontWeight.w700),
-              ),
-              subtitle: const Text('Manage the homes you list for rent'),
-              textColor: colors.onPrimaryContainer,
-              iconColor: colors.onPrimaryContainer,
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => context.push('/profile/services/rentals'),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Card.filled(
-            margin: EdgeInsets.zero,
-            clipBehavior: Clip.antiAlias,
-            child: ListTile(
-              contentPadding: const EdgeInsets.all(16),
-              leading: const Icon(Icons.night_shelter_outlined),
-              title: const Text(
-                'Guest Houses',
-                style: TextStyle(fontWeight: FontWeight.w700),
-              ),
-              subtitle: const Text('Manage sites, rooms and booking requests'),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => context.push(stayHostRoot),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Card.filled(
-            margin: EdgeInsets.zero,
-            clipBehavior: Clip.antiAlias,
-            child: ListTile(
-              contentPadding: const EdgeInsets.all(16),
-              leading: const Icon(Icons.badge_outlined),
-              title: const Text(
-                'Professionals',
-                style: TextStyle(fontWeight: FontWeight.w700),
-              ),
-              subtitle: const Text('Manage professional profiles and services'),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => context.push(professionalManageRoot),
+          DirectoryPanel(
+            child: Column(
+              children: [
+                for (final (title, subtitle, artwork, route) in destinations)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: DirectoryRow(
+                      title: title,
+                      subtitle: subtitle,
+                      leading: Image.asset(
+                        'assets/artwork/services_$artwork.webp',
+                        excludeFromSemantics: true,
+                      ),
+                      onTap: () => context.push(route),
+                    ),
+                  ),
+              ],
             ),
           ),
         ],
@@ -89,8 +81,7 @@ class ProviderRentalsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final rentals = ref.watch(providerRentalsProvider);
     final category = ref.watch(providerRentalCategoryProvider);
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final colors = Theme.of(context).colorScheme;
     void add() => context.push('/profile/services/rentals/new');
 
     return Scaffold(
@@ -147,59 +138,27 @@ class ProviderRentalsScreen extends ConsumerWidget {
                   'suspended' => 'Suspended',
                   _ => null,
                 };
-                return Material(
-                  color: colors.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(18),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: () => context.push(
-                      '/profile/services/rentals/${Uri.encodeComponent(property.id)}/edit',
+                return DirectoryListTile(
+                  title: Text(property.name),
+                  leading: ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: SizedBox.square(
+                      dimension: 50,
+                      child: CommerceImage(property.imageUrl),
                     ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Row(
-                        children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(12),
-                            child: SizedBox.square(
-                              dimension: 72,
-                              child: CommerceImage(property.imageUrl),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  property.name,
-                                  style: theme.textTheme.titleSmall,
-                                ),
-                                if (address != null && address.isNotEmpty)
-                                  Text(
-                                    address,
-                                    style: theme.textTheme.bodySmall,
-                                  ),
-                                Text(
-                                  property.price > 0
-                                      ? '${formatUgx(property.price)} / month'
-                                      : 'Contact for rent',
-                                  style: theme.textTheme.labelLarge?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                if (status != null)
-                                  Text(
-                                    status,
-                                    style: theme.textTheme.bodySmall,
-                                  ),
-                              ],
-                            ),
-                          ),
-                          const Icon(Icons.chevron_right_rounded, size: 20),
-                        ],
-                      ),
-                    ),
+                  ),
+                  subtitle: Text(
+                    [
+                      if (address != null && address.isNotEmpty) address,
+                      if (property.price > 0)
+                        '${formatUgx(property.price)} / month'
+                      else
+                        'Contact for rent',
+                      if (status != null) status,
+                    ].join(' · '),
+                  ),
+                  onTap: () => context.push(
+                    '/profile/services/rentals/${Uri.encodeComponent(property.id)}/edit',
                   ),
                 );
               },

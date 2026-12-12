@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/widgets/directory_widgets.dart';
 import '../../../core/media/media_upload_button.dart';
 import '../../../core/motion/design_transitions.dart';
 import '../../../core/network/network_providers.dart';
@@ -82,33 +83,31 @@ class _AccountProfile extends ConsumerWidget {
           padding: const EdgeInsets.only(top: 16),
           child: DesignEntrance(
             index: index,
-            child: PageBand(
-              color: c.surface,
-              borderRadius: radius,
-              elevation: 2,
-              padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: Text(
-                    heading,
-                    style: Theme.of(context).textTheme.titleMedium,
+            child: DirectoryPanel(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 4, 4, 10),
+                    child: Text(
+                      heading,
+                      style: const TextStyle(
+                        fontFamily: 'Inter',
+                        color: directoryInk,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 6),
-                ...rows,
-              ],
+                  ...rows,
+                ],
+              ),
             ),
           ),
         );
-    Widget tile((String, String, String, IconData) entry) => ListTile(
+    Widget tile((String, String, String, IconData) entry) => DirectoryListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-      leading: CircleAvatar(
-        radius: 17,
-        backgroundColor: c.surfaceContainerHigh,
-        foregroundColor: c.primary,
-        child: Icon(entry.$4, size: 17),
-      ),
+      leading: Icon(entry.$4, size: 19),
       title: Text(entry.$1),
       subtitle: Text(entry.$2),
       trailing: const Icon(Icons.chevron_right),
@@ -164,11 +163,13 @@ class _AccountProfile extends ConsumerWidget {
           ),
         ),
         group('Activity', [
-          ListTile(
+          DirectoryListTile(
             leading: const CoinArt(),
             title: const Text('Coin wallet'),
             subtitle: Text(
-              coins == null ? 'Balance and mobile-money top-ups' : '$coins coins available',
+              coins == null
+                  ? 'Balance and mobile-money top-ups'
+                  : '$coins coins available',
             ),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => context.push(coinWalletPath),
@@ -305,18 +306,15 @@ class _ProviderProfileState extends ConsumerState<_ProviderProfile> {
 
   Widget _menuTile(int index) {
     final (label, route, icon) = _menu[index];
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final radius = BorderRadius.circular(commerceRadius(commerceStyle(ref)));
     final (fill, ink) = switch (index % 4) {
-      0 => (colors.primaryContainer, colors.onPrimaryContainer),
-      1 => (colors.secondaryContainer, colors.onSecondaryContainer),
-      2 => (colors.surfaceContainer, colors.onSurface),
-      _ => (colors.surfaceContainerHigh, colors.onSurface),
+      0 => (const Color(0xFFDDEAFF), const Color(0xFF25569A)),
+      1 => (const Color(0xFFD9F4EE), const Color(0xFF006C58)),
+      2 => (const Color(0xFFFFEBCB), const Color(0xFF80500C)),
+      _ => (const Color(0xFFE5DEFF), const Color(0xFF5037A3)),
     };
     return Material(
-      color: fill,
-      borderRadius: radius,
+      color: Colors.white,
+      shape: directoryRowShape,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: route.isEmpty ? _openAccount : () => context.push(route),
@@ -333,7 +331,7 @@ class _ProviderProfileState extends ConsumerState<_ProviderProfile> {
                   children: [
                     DecoratedBox(
                       decoration: BoxDecoration(
-                        color: ink.withValues(alpha: .10),
+                        color: fill,
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Padding(
@@ -341,15 +339,21 @@ class _ProviderProfileState extends ConsumerState<_ProviderProfile> {
                         child: Icon(icon, size: 20, color: ink),
                       ),
                     ),
-                    Icon(Icons.arrow_outward_rounded, size: 17, color: ink),
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      size: 18,
+                      color: directoryMuted,
+                    ),
                   ],
                 ),
                 const SizedBox(height: 12),
                 Text(
                   label,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: ink,
+                  style: const TextStyle(
+                    fontFamily: 'Inter',
+                    color: directoryInk,
                     fontWeight: FontWeight.w700,
+                    fontSize: 16,
                   ),
                 ),
               ],

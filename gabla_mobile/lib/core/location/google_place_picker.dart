@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart' as gm;
+import '../../core/widgets/directory_widgets.dart';
 import '../../features/nearby/presentation/nearby_map.dart';
 import '../../features/ride/application/ride_providers.dart';
 import '../../features/ride/domain/ride_location.dart';
@@ -196,7 +197,7 @@ class _GooglePlacePickerState extends ConsumerState<GooglePlacePicker> {
                     ),
                   ),
                   for (final suggestion in _suggestions.take(5))
-                    ListTile(
+                    DirectoryListTile(
                       dense: true,
                       contentPadding: EdgeInsets.zero,
                       leading: const Icon(Icons.place_outlined),

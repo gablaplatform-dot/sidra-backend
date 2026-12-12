@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../../core/widgets/directory_widgets.dart';
 import '../../../core/network/network_providers.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/widgets/order_updates.dart';
@@ -227,7 +228,7 @@ class _ProviderOrderViewScreenState
               if ((order['documents'] as List? ?? []).isNotEmpty) ...[
                 const CommerceTitle('Documents'),
                 for (final d in order['documents'] as List)
-                  ListTile(
+                  DirectoryListTile(
                     contentPadding: EdgeInsets.zero,
                     leading: const Icon(Icons.picture_as_pdf_outlined),
                     title: Text('${d['type']} ${d['number']}'),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/directory_widgets.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/utils/money.dart';
@@ -64,7 +65,7 @@ class StayDateField extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Card.filled(
     margin: EdgeInsets.zero,
-    child: ListTile(
+    child: DirectoryListTile(
       leading: const Icon(Icons.calendar_today_outlined),
       title: Text(label),
       subtitle: Text(value == null ? 'Choose date and time' : stayTime(value!)),

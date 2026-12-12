@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart' as maps;
 import 'package:url_launcher/url_launcher.dart';
+import '../../../core/widgets/directory_widgets.dart';
 
 import '../../../core/theme/font_group.dart';
 import '../../../core/widgets/async_value_view.dart';
@@ -576,7 +577,7 @@ class _RoomCard extends StatelessWidget {
                   childrenPadding: const EdgeInsets.only(bottom: 8),
                   children: [
                     for (final stay in room.booked)
-                      ListTile(
+                      DirectoryListTile(
                         dense: true,
                         contentPadding: EdgeInsets.zero,
                         leading: const Icon(Icons.event_busy_outlined),

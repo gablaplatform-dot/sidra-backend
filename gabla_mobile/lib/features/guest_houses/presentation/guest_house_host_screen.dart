@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart' as maps;
+import '../../../core/widgets/directory_widgets.dart';
 
 import '../../../core/media/media_upload_button.dart';
 import '../../../core/theme/form_style.dart';
@@ -111,7 +112,7 @@ class GuestHouseHostScreen extends ConsumerWidget {
                         ],
                       ),
                       for (final room in site.rooms)
-                        ListTile(
+                        DirectoryListTile(
                           contentPadding: const EdgeInsets.symmetric(
                             horizontal: 4,
                           ),

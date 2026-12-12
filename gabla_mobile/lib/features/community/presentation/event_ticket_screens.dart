@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import '../../../core/widgets/directory_widgets.dart';
 
 import '../../../core/network/network_providers.dart';
 import '../application/community_providers.dart';
@@ -203,7 +204,7 @@ class _EventTicketListScreenState extends ConsumerState<EventTicketListScreen> {
                       child: Text('No orders on this page.'),
                     ),
                   for (final order in orders)
-                    ListTile(
+                    DirectoryListTile(
                       leading: const Icon(Icons.confirmation_number_outlined),
                       title: Text('${order['event']['title']}'),
                       subtitle: Text(_eventTime(order['event']['startsAt'])),

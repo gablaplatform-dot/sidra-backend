@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/widgets/directory_widgets.dart';
 import '../../../core/theme/style_tokens.dart';
 import '../../../core/widgets/gabla_brand_mark.dart';
 import '../../categories/domain/category.dart';
@@ -24,26 +25,42 @@ class ShopCategoriesScreen extends ConsumerWidget {
         ),
       );
       return children.isEmpty
-          ? ListTile(
+          ? DirectoryListTile(
               leading: cover,
               title: Text(category.name),
               trailing: const Icon(Icons.arrow_outward, size: 17),
               onTap: () => context.push('/shop/${category.id}'),
             )
-          : ExpansionTile(
-              leading: cover,
-              title: Text(category.name),
-              children: [
-                ListTile(
-                  title: Text('All ${category.name}'),
-                  onTap: () => context.push('/shop/${category.id}'),
-                ),
-                for (final child in children)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 16),
-                    child: node(child),
+          : Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: DirectoryPanel(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: ExpansionTile(
+                  key: PageStorageKey(category.id),
+                  leading: cover,
+                  title: Text(
+                    category.name,
+                    style: const TextStyle(
+                      fontFamily: 'Inter',
+                      color: directoryInk,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 17,
+                    ),
                   ),
-              ],
+                  iconColor: directoryMuted,
+                  collapsedIconColor: directoryMuted,
+                  shape: const Border(),
+                  collapsedShape: const Border(),
+                  tilePadding: EdgeInsets.zero,
+                  children: [
+                    DirectoryListTile(
+                      title: Text('All ${category.name}'),
+                      onTap: () => context.push('/shop/${category.id}'),
+                    ),
+                    for (final child in children) node(child),
+                  ],
+                ),
+              ),
             );
     }
 
@@ -78,8 +95,9 @@ class ShopCategoriesScreen extends ConsumerWidget {
                   children: [
                     IconButton(
                       tooltip: 'Back',
-                      onPressed: () =>
-                          context.canPop() ? context.pop() : context.go('/shop'),
+                      onPressed: () => context.canPop()
+                          ? context.pop()
+                          : context.go('/shop'),
                       icon: Icon(
                         Icons.arrow_back_ios_new,
                         size: 22,

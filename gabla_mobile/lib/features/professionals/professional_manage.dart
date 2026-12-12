@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../core/widgets/directory_widgets.dart';
 
 import '../../core/media/media_upload_button.dart';
 import '../../core/network/api_exception.dart';
@@ -79,7 +80,7 @@ class ProfessionalManageScreen extends ConsumerWidget {
                 elevation: 0,
                 clipBehavior: Clip.antiAlias,
                 color: colors.surfaceContainer,
-                child: ListTile(
+                child: DirectoryListTile(
                   leading: ClipOval(
                     child: SizedBox.square(
                       dimension: 48,
@@ -195,7 +196,7 @@ class ManageProfessionalScreen extends ConsumerWidget {
               const SizedBox(height: 8),
               for (final offer in profile.services)
                 Card.filled(
-                  child: ListTile(
+                  child: DirectoryListTile(
                     leading: ClipRRect(
                       borderRadius: BorderRadius.circular(9),
                       child: SizedBox.square(
@@ -311,7 +312,7 @@ class _ProfessionPickerState extends ConsumerState<_ProfessionPicker> {
                   padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
                   children: [
                     if (custom)
-                      ListTile(
+                      DirectoryListTile(
                         leading: const Icon(Icons.add_circle_outline),
                         title: Text('Use “$input”'),
                         subtitle: const Text('Add a custom profession'),
@@ -319,13 +320,13 @@ class _ProfessionPickerState extends ConsumerState<_ProfessionPicker> {
                       ),
                     if (options.isLoading) const PageLoadingPlaceholder(),
                     if (options.hasError)
-                      ListTile(
+                      DirectoryListTile(
                         title: const Text('Could not load professions'),
                         trailing: const Icon(Icons.refresh),
                         onTap: () => ref.invalidate(professionOptionsProvider),
                       ),
                     for (final name in matches)
-                      ListTile(
+                      DirectoryListTile(
                         title: Text(name),
                         trailing: widget.current == name
                             ? const Icon(Icons.check)
@@ -336,7 +337,7 @@ class _ProfessionPickerState extends ConsumerState<_ProfessionPicker> {
                         matches.isEmpty &&
                         !custom &&
                         !options.isLoading)
-                      const ListTile(
+                      const DirectoryListTile(
                         title: Text(
                           'Enter a profession using letters and spaces.',
                         ),

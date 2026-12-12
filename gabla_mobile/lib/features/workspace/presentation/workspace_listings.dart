@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/widgets/directory_widgets.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/widgets/page_band.dart';
 import '../../categories/domain/category.dart';
@@ -440,7 +441,11 @@ class _ListingCard extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.labelSmall?.copyWith(
-              color: status == 'suspended' ? colors.error : colors.primary,
+              color: grid
+                  ? (status == 'suspended' ? colors.error : colors.primary)
+                  : (status == 'suspended'
+                        ? const Color(0xFF9F2935)
+                        : directoryMuted),
             ),
           ),
           const SizedBox(height: 4),
@@ -448,10 +453,13 @@ class _ListingCard extends StatelessWidget {
             listing.name,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.titleSmall,
+            style: theme.textTheme.titleSmall?.copyWith(
+              color: grid ? colors.onSurface : directoryInk,
+            ),
           ),
           Text(
             listing.price > 0 ? formatUgx(listing.price) : 'Contact for price',
+            style: grid ? null : const TextStyle(color: directoryInk),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
@@ -460,13 +468,14 @@ class _ListingCard extends StatelessWidget {
               listing.description!,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodySmall,
+              style: theme.textTheme.bodySmall?.copyWith(color: directoryMuted),
             ),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               IconButton(
                 tooltip: 'Edit listing',
+                color: grid ? null : directoryMuted,
                 onPressed: () => context.push(
                   '/profile/listings/${listing.id}/edit${listing.type == 'product' ? '?type=product' : ''}',
                 ),
@@ -474,6 +483,7 @@ class _ListingCard extends StatelessWidget {
               ),
               PopupMenuButton<String>(
                 tooltip: 'Listing actions',
+                iconColor: grid ? null : directoryMuted,
                 onSelected: (action) {
                   if (action == 'view') {
                     context.push('/shop/product/${listing.id}');
@@ -500,6 +510,9 @@ class _ListingCard extends StatelessWidget {
     );
     return Card(
       margin: EdgeInsets.zero,
+      color: grid ? null : Colors.white,
+      elevation: grid ? null : 0,
+      shape: grid ? null : directoryRowShape,
       clipBehavior: Clip.antiAlias,
       child: grid
           ? Column(

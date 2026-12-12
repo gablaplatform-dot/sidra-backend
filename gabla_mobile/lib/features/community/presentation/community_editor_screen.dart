@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import '../../../core/widgets/directory_widgets.dart';
 import '../../../core/theme/app_theme_style.dart';
 import '../../../core/motion/design_transitions.dart';
 import '../../settings/application/theme_controller.dart';
@@ -576,7 +577,7 @@ class _EditorState extends ConsumerState<CommunityEditorScreen> {
           ),
         ),
         for (var i = 0; i < media.length; i++)
-          ListTile(
+          DirectoryListTile(
             contentPadding: EdgeInsets.zero,
             leading: media[i]['type'] == 'video'
                 ? const Icon(Icons.videocam_outlined)
@@ -698,7 +699,7 @@ class _EditorState extends ConsumerState<CommunityEditorScreen> {
               color: c.surfaceContainerHigh,
               borderRadius: BorderRadius.circular(4),
             ),
-            child: ListTile(
+            child: DirectoryListTile(
               dense: true,
               leading: Icon(
                 row.$4 ? Icons.check_circle_outline : row.$2,
