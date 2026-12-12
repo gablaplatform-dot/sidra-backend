@@ -1,3 +1,7 @@
+import '../../features/professionals/professional_data.dart';
+import '../../features/professionals/professional_discovery.dart';
+import '../../features/professionals/professional_manage.dart';
+import '../../features/professionals/professional_profile.dart';
 import '../../features/guest_houses/domain/guest_house.dart';
 import '../../features/guest_houses/presentation/guest_house_booking_screen.dart';
 import '../../features/guest_houses/presentation/guest_house_browse_screen.dart';
@@ -323,6 +327,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (c, s) => const ProviderServicesScreen(),
       ),
       GoRoute(
+        path: professionalManageRoot,
+        builder: (context, state) => const ProfessionalManageScreen(),
+      ),
+      GoRoute(
+        path: '$professionalManageRoot/:id',
+        builder: (context, state) =>
+            ManageProfessionalScreen(id: state.pathParameters['id']!),
+      ),
+      GoRoute(
         path: stayHostRoot,
         builder: (context, state) => const GuestHouseHostScreen(),
       ),
@@ -435,6 +448,35 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: '/orders', builder: (c, s) => const MyOrdersScreen()),
       GoRoute(path: '/services', builder: (c, s) => const ServicesScreen()),
+      GoRoute(
+        path: professionalRoot,
+        builder: (context, state) => const ProfessionalsScreen(),
+      ),
+      GoRoute(
+        path: '$professionalRoot/directory',
+        builder: (context, state) => ProfessionalDirectoryScreen(
+          profession: state.uri.queryParameters['key'] ?? '',
+          title: state.uri.queryParameters['name'] ?? 'Professionals',
+        ),
+      ),
+      GoRoute(
+        path: '$professionalRoot/profile/:id',
+        builder: (context, state) => ProfessionalProfileScreen(
+          id: state.pathParameters['id']!,
+          serviceId: state.uri.queryParameters['service'],
+        ),
+      ),
+      GoRoute(
+        path: '$professionalRoot/profile/:id/contact',
+        redirect: (context, state) => ref.read(isSignedInProvider)
+            ? null
+            : Uri(
+                path: '/login',
+                queryParameters: {'next': state.uri.path},
+              ).toString(),
+        builder: (context, state) =>
+            ProfessionalContactScreen(id: state.pathParameters['id']!),
+      ),
       GoRoute(
         path: stayRoot,
         builder: (context, state) => const GuestHouseBrowseScreen(),

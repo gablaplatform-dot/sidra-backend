@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/style_tokens.dart';
 import '../../guest_houses/domain/guest_house.dart';
+import '../../professionals/professional_data.dart';
 
 const _modules = [
   (
@@ -15,6 +16,12 @@ const _modules = [
     subtitle: 'Find rooms for a short stay',
     icon: Icons.night_shelter_outlined,
     route: stayRoot,
+  ),
+  (
+    name: 'Professionals',
+    subtitle: 'Find specialists and the services they offer',
+    icon: Icons.badge_outlined,
+    route: professionalRoot,
   ),
 ];
 

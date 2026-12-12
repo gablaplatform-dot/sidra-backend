@@ -39,6 +39,7 @@ model User {
   deviceTokens   DeviceToken[]
   guestHouseBookings GuestHouseBooking[]
   guestHousePreviews GuestHousePreview[]
+  professionalContacts ProfessionalContact[]
   coinWallet CoinWallet?
   rentalPreviews RentalPreview[]
   contactUnlocks ContactUnlock[]
@@ -145,6 +146,7 @@ model AdminInvite {
 
 model Provider {
   guestHouseSites    GuestHouseSite[]
+  professionalProfiles ProfessionalProfile[]
   id                 String                   @id @default(cuid())
   userId             String                   @unique
   businessName       String
@@ -1814,4 +1816,60 @@ model GuestHousePreview {
 
   @@id([userId, siteId])
   @@map("guest_house_previews")
+}
+
+model ProfessionalProfile {
+  id            String   @id @default(cuid())
+  providerId    String
+  name          String
+  profession    String
+  professionKey String
+  location      String
+  bio           String
+  photo         String
+  phone         String
+  showGallery   Boolean  @default(false)
+  gallery       Json     @default("[]")
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  provider Provider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  services ProfessionalService[]
+  contacts ProfessionalContact[]
+
+  @@index([providerId])
+  @@index([active, professionKey, name])
+  @@map("professional_profiles")
+}
+
+model ProfessionalService {
+  id          String   @id @default(cuid())
+  profileId   String
+  name        String
+  priceUgx    Int
+  description String   @default("")
+  photos      Json
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  profile ProfessionalProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId, active])
+  @@map("professional_services")
+}
+
+model ProfessionalContact {
+  userId    String
+  profileId String
+  coins     Int
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profile ProfessionalProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@id([userId, profileId])
+  @@index([profileId])
+  @@map("professional_contacts")
 }
