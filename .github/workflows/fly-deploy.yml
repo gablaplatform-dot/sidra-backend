@@ -1,64 +1,30 @@
-name: Deploy Backend To Fly
-
+name: Seed Live Guest Houses Demo Catalog
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - ".github/workflows/fly-deploy.yml"
-      - "Dockerfile"
-      - "fly.toml"
-      - "package.json"
-      - "package-lock.json"
-      - "prisma/**"
-      - "scripts/**"
-      - "src/**"
-      - "public_app/**"
   workflow_dispatch:
 
 concurrency:
-  group: fly-deploy-main
-  cancel-in-progress: true
-
-env:
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  group: sidra-guest-houses-seed
+  cancel-in-progress: false
 
 jobs:
-  deploy:
-    name: Lint And Deploy
+  seed:
+    if: github.ref == 'refs/heads/codex/guest-houses-seed-live'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-
-      - name: Setup Node
-        uses: actions/setup-node@v6
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Install Dependencies
-        run: npm ci
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Ensure Fly Token Exists
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - name: Seed the eight demo guest houses
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
         run: |
-          if [ -z "$FLY_API_TOKEN" ]; then
-            echo "Missing GitHub Actions secret: FLY_API_TOKEN"
-            exit 1
-          fi
-
-      - name: Setup Flyctl
-        uses: superfly/flyctl-actions/setup-flyctl@master
-
-      - name: Deploy To Fly
-        env:
-          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
-        run: flyctl deploy --remote-only
+          set -euo pipefail
+          machine=$(flyctl machine list -a sidra-api --json | jq -er '
+            map(select(.state == "started" and any(.config.mounts[]?; .path == "/data")))
+            | if length == 1 then .[0].id else error("Expected one active database-volume machine") end')
+          flyctl machine exec "$machine" -a sidra-api --timeout 45             "sh -c 'set -e; cd /app; test -f /data/sidra.db; NODE_ENV=production DATABASE_URL=file:/data/sidra.db node scripts/seed-kampala-demo-guest-houses.mjs --live'"
+          curl -fsS --max-time 10 --retry 2             'https://sidra-api.fly.dev/api/v1/guest-houses/sites?q=Demo&limit=50' | jq -e '
+              [.data.items[] | select(.id | startswith("demo-guest-house-"))]
+              | {sites:length, rooms:(map(.roomCount) | add)}
+              | select(.sites == 8 and .rooms == 24)'
