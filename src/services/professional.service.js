@@ -1,5 +1,5 @@
 import { prisma } from "../config/db.js";
-import { professionKey, professions, professionalTerms, searchKinds } from "../domain/professions.js";
+import { generalMedicalSearch, professionKey, professions, professionalTerms, searchKinds } from "../domain/professions.js";
 import { AppError } from "../utils/AppError.js";
 import { scanText } from "./ai/contactGuard.service.js";
 import { coinSettings, debitPreviewCoins, ensureWallet } from "./coinWallet.service.js";
@@ -12,6 +12,8 @@ const offerOrder = [{ name: "asc" }, { id: "asc" }];
 const profileOrder = [{ name: "asc" }, { id: "asc" }];
 const directoryPageSize = 24;
 const contactCost = 1;
+const medicalProfessions = { professionKey: { in: ["doctor", "physician", "general practitioner", "family physician"] } };
+const consultationTerms = ["general consultation", "family medicine consultation", "consultation", "checkup", "wellness visit", "primary care"];
 
 const fail = (statusCode, code, message) => new AppError({ statusCode, code, message });
 const notFound = () => fail(404, "PROFESSIONAL_NOT_FOUND", "Professional not found.");
@@ -56,22 +58,25 @@ export class ProfessionalService {
 
   async search(raw, enhance) {
     const query = professionKey(raw);
-    const local = query.length >= 2 ? professionalTerms(query) : [];
-    const intent = enhance ? await this.aiSearchService?.professionalIntent(query.replace(/\+?\d[\d\s().-]{6,}\d/g, " ")) : null;
+    const medical = generalMedicalSearch(query);
+    const local = medical ? consultationTerms : query.length >= 2 ? professionalTerms(query) : [];
+    const intent = enhance && !medical ? await this.aiSearchService?.professionalIntent(query.replace(/\+?\d[\d\s().-]{6,}\d/g, " ")) : null;
     const related = intent?.terms?.filter((term) => !local.includes(term)) ?? [];
     const terms = [...local, ...related].filter(Boolean);
-    const categoryMatches = query ? { OR: contains(["professionKey"], terms) } : {};
+    const categoryMatches = medical ? medicalProfessions : query ? { OR: contains(["professionKey"], terms) } : {};
+    const profileMatches = medical ? medicalProfessions : { OR: contains(["name", "professionKey", "location"], terms) };
+    const offerProfile = medical ? { ...visible, ...medicalProfessions } : visible;
     const [categoryRows, profiles, offers] = await Promise.all([
       prisma.professionalProfile.groupBy({
         by: ["professionKey", "profession"], where: { ...visible, ...categoryMatches },
         _count: { _all: true }, orderBy: { profession: "asc" }, take: 100
       }),
       terms.length ? prisma.professionalProfile.findMany({
-        where: { ...visible, OR: contains(["name", "professionKey", "location"], terms) },
+        where: { ...visible, ...profileMatches },
         select: publicCard, orderBy: profileOrder, take: 100
       }) : [],
       terms.length ? prisma.professionalService.findMany({
-        where: { active: true, profile: visible, OR: contains(["name", "description"], terms) },
+        where: { active: true, profile: offerProfile, OR: contains(["name", "description"], terms) },
         select: { ...offerFields, profile: { select: publicCard } }, orderBy: offerOrder, take: 100
       }) : []
     ]);
@@ -87,7 +92,7 @@ export class ProfessionalService {
     const professionals = rank(profiles, (row) => [row.name, row.profession, row.location]);
     const services = rank(offers, (row) => [row.name, row.description]);
     const ranked = { categories, professionals, services };
-    const order = [...searchKinds].sort((a, b) => {
+    const order = medical ? searchKinds : [...searchKinds].sort((a, b) => {
       const weight = (kind) => (ranked[kind][0]?.score ?? -100) + (intent?.kind === kind ? 25 : 0);
       return weight(b) - weight(a);
     });

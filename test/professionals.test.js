@@ -96,6 +96,19 @@ test("professional listings, search and paid contact share the existing account 
   assert.equal(categories.professionals[0].id, profile.id);
   assert.equal(categories.professionals[0].phone, undefined);
   assert.equal((await request("/professionals/search?q=Amani")).professionals[0].id, profile.id);
+  await request(`${manage}/${custom.id}/services`, {
+    user: owner, body: { ...serviceInput, name: "Studio consultation" }, status: 201
+  });
+  for (const q of ["am sick", "I’m feeling unwell", "I feel ill"]) {
+    const medical = await request(`/professionals/search?q=${encodeURIComponent(q)}&enhance=true`);
+    assert.equal(medical.order[0], "categories");
+    assert.deepEqual(medical.categories.map(({ name }) => name), ["Doctor"]);
+    assert.deepEqual(medical.professionals.map(({ id }) => id), [profile.id]);
+    assert.deepEqual(medical.services.map(({ id }) => id), [offer.id]);
+  }
+  assert.equal(intent.mock.callCount(), 0);
+  assert.deepEqual((await request("/professionals/search?q=am%20sick%20of%20my%20phone")).categories, []);
+
   const fromAi = await request("/professionals/search?q=I%20need%20help&enhance=true");
   assert.equal(intent.mock.callCount(), 1);
   assert.equal(fromAi.order[0], "services");

@@ -15,6 +15,10 @@ export const professionKey = (value) =>
 
 export const searchKinds = ["categories", "professionals", "services"];
 
+export const generalMedicalSearch = (query) =>
+  /^(?:(?:i am|i'm|im|am)(?: feeling)?|i feel|feel(?:ing)?)?\s*(?:sick|ill|unwell)[.!?]*$/u
+    .test(query.replaceAll("’", "'"));
+
 const aliases = [
   [/\b(?:physicians?|doctors?|medical consultations?|checkups?)\b/, "doctor"],
   [/\b(?:dentists?|teeth|tooth|dental)\b/, "dentist"],
