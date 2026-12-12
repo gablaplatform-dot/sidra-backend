@@ -116,6 +116,40 @@ test("professional listings, search and paid contact share the existing account 
   assert.equal(fromAi.services[0].profile.phone, undefined);
   assert.equal((await request("/professionals/directory?profession=doctor")).items[0].id, profile.id);
 
+  const doctorDirectory = "/professionals/directory?profession=doctor&seed=31";
+  await prisma.professionalProfile.createMany({
+    data: Array.from({ length: 24 }, (_, index) => ({
+      providerId: profile.providerId,
+      name: `Test clinic ${index}`,
+      profession: "Doctor",
+      professionKey: "doctor",
+      location: "Kampala",
+      bio: body.bio,
+      phone: body.phone,
+      photo: body.photo
+    }))
+  });
+  const first = await request(doctorDirectory);
+  assert.equal(first.items.length, 24);
+  assert.equal(first.more, true);
+  assert.deepEqual(await request(doctorDirectory), first);
+
+  const second = await request(doctorDirectory + "&page=2");
+  assert.equal(second.items.length, 1);
+  assert.equal(second.more, false);
+  const ids = [...first.items, ...second.items].map(({ id }) => id);
+  assert.equal(new Set(ids).size, 25);
+
+  const rotated = await request(doctorDirectory + "&rotation=1");
+  const rotatedEnd = await request(doctorDirectory + "&rotation=1&page=2");
+  assert.deepEqual(
+    [...rotated.items, ...rotatedEnd.items].map(({ id }) => id),
+    [...ids.slice(1), ids[0]]
+  );
+  const reshuffled = await request(doctorDirectory.replace("seed=31", "seed=81"));
+  assert.notDeepEqual(reshuffled.items.map(({ id }) => id), first.items.map(({ id }) => id));
+  await request("/professionals/directory?profession=doctor&rotation=1", { status: 400 });
+
   const preview = await request(view);
   assert.equal(preview.phone, undefined);
   assert.deepEqual(preview.gallery, body.gallery);

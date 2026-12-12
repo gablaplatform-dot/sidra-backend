@@ -49,8 +49,13 @@ export function buildProfessionalRoutes({ aiSearchService } = {}) {
     validate(Joi.object({ q: text(120).allow("").default(""), enhance: Joi.boolean().default(false) }), "query"),
     send((req) => service.search(req.query.q, req.query.enhance)));
   router.get("/directory",
-    validate(Joi.object({ profession: text(80).min(2).required(), page: Joi.number().integer().min(1).max(1000).default(1) }), "query"),
-    send((req) => service.directory(req.query.profession, req.query.page)));
+    validate(Joi.object({
+      profession: text(80).min(2).required(),
+      page: Joi.number().integer().min(1).max(1000).default(1),
+      seed: Joi.number().integer().min(0).max(0x7fffffff),
+      rotation: Joi.number().integer().min(0).max(0x7fffffff)
+    }).with("rotation", "seed"), "query"),
+    send((req) => service.directory(req.query.profession, req.query.page, req.query.seed, req.query.rotation)));
   router.get("/profiles/:id", profileId, send((req) => service.profile(req.params.id)));
   router.get("/profiles/:id/contact", signedIn, profileId,
     send((req) => service.contactQuote(req.params.id, req.user.id)));

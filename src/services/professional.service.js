@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { prisma } from "../config/db.js";
 import { generalMedicalSearch, professionKey, professions, professionalTerms, searchKinds } from "../domain/professions.js";
 import { AppError } from "../utils/AppError.js";
@@ -103,10 +104,34 @@ export class ProfessionalService {
     };
   }
 
-  async directory(key, page) {
+  async directory(key, page, seed, rotation = 0) {
     const where = { ...visible, professionKey: professionKey(key) };
+    const skip = (page - 1) * directoryPageSize;
+
+    if (seed !== undefined) {
+      return prisma.$transaction(async (tx) => {
+        const matches = await tx.professionalProfile.findMany({ where, select: { id: true } });
+        const remaining = matches.length - skip;
+        if (remaining <= 0) return { items: [], more: false };
+
+        // Rank the whole category before paging so the shuffled pages never overlap.
+        const ranked = matches.map(({ id }) => ({
+          id, rank: createHash("sha256").update(`${seed}:${id}`).digest("hex")
+        })).sort((a, b) => a.rank.localeCompare(b.rank) || a.id.localeCompare(b.id));
+        const ids = Array.from(
+          { length: Math.min(directoryPageSize, remaining) },
+          (_, index) => ranked[(rotation + skip + index) % ranked.length].id
+        );
+        const cards = await tx.professionalProfile.findMany({
+          where: { id: { in: ids } }, select: publicCard
+        });
+        const byId = new Map(cards.map((card) => [card.id, card]));
+        return { items: ids.map((id) => byId.get(id)), more: remaining > directoryPageSize };
+      });
+    }
+
     const items = await prisma.professionalProfile.findMany({
-      where, select: publicCard, orderBy: profileOrder, skip: (page - 1) * directoryPageSize, take: directoryPageSize + 1
+      where, select: publicCard, orderBy: profileOrder, skip, take: directoryPageSize + 1
     });
     return { items: items.slice(0, directoryPageSize), more: items.length > directoryPageSize };
   }
