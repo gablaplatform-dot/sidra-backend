@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/utils/money.dart';
 import '../../../core/widgets/async_value_view.dart';
+import '../../guest_houses/domain/guest_house.dart';
 import '../../shop/domain/product.dart';
 import '../../shop/presentation/commerce_widgets.dart';
 import '../application/provider_rentals.dart';
@@ -40,6 +41,19 @@ class ProviderServicesScreen extends StatelessWidget {
               iconColor: colors.onPrimaryContainer,
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => context.push('/profile/services/rentals'),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Card.filled(
+            margin: EdgeInsets.zero,
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              contentPadding: const EdgeInsets.all(16),
+              leading: const Icon(Icons.night_shelter_outlined),
+              title: const Text('Guest Houses', style: TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: const Text('Manage sites, rooms and booking requests'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => context.push(stayHostRoot),
             ),
           ),
         ],

@@ -166,8 +166,8 @@ class CoinWalletScreen extends ConsumerWidget {
                 const SizedBox(height: 12),
                 Text(
                   previewCost == 0
-                      ? 'Rental previews are free.'
-                      : 'New rental previews cost $previewCost ${previewCost == 1 ? 'coin' : 'coins'}. Reopening a listing is free.',
+                      ? 'Rental and guest house previews are free.'
+                      : 'New rental and guest house previews cost $previewCost ${previewCost == 1 ? 'coin' : 'coins'}. Reopening a listing is free.',
                 ),
                 const SizedBox(height: 16),
                 FilledButton.icon(

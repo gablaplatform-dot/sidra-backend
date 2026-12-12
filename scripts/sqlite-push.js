@@ -1555,3 +1555,76 @@ CREATE TABLE IF NOT EXISTS rental_previews (
 
 ensureColumn("transactions", "coinSettledAt", "DATETIME");
 runSql("CREATE INDEX IF NOT EXISTS transactions_type_coinSettledAt_idx ON transactions(type, coinSettledAt)");
+
+runSql(`
+CREATE TABLE IF NOT EXISTS guest_house_sites (
+  id TEXT PRIMARY KEY NOT NULL,
+  providerId TEXT NOT NULL REFERENCES providers(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  address TEXT NOT NULL,
+  lat REAL NOT NULL,
+  lng REAL NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  rules TEXT NOT NULL DEFAULT '',
+  createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS guest_house_sites_providerId_idx ON guest_house_sites(providerId);
+
+CREATE TABLE IF NOT EXISTS guest_house_rooms (
+  id TEXT PRIMARY KEY NOT NULL,
+  siteId TEXT NOT NULL REFERENCES guest_house_sites(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  roomType TEXT NOT NULL,
+  capacity INTEGER NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  amenities JSONB NOT NULL DEFAULT '[]',
+  photos JSONB NOT NULL DEFAULT '[]',
+  hourlyRate INTEGER,
+  dailyRate INTEGER,
+  availableFrom DATETIME,
+  availableUntil DATETIME,
+  active BOOLEAN NOT NULL DEFAULT 1,
+  createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS guest_house_rooms_siteId_active_idx ON guest_house_rooms(siteId, active);
+
+CREATE TABLE IF NOT EXISTS guest_house_bookings (
+  id TEXT PRIMARY KEY NOT NULL,
+  siteId TEXT NOT NULL REFERENCES guest_house_sites(id) ON DELETE CASCADE,
+  userId TEXT REFERENCES users(id) ON DELETE SET NULL,
+  requestId TEXT NOT NULL,
+  startsAt DATETIME NOT NULL,
+  endsAt DATETIME NOT NULL,
+  guests INTEGER NOT NULL,
+  unit TEXT NOT NULL,
+  units INTEGER NOT NULL,
+  totalUgx INTEGER NOT NULL,
+  rules TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'pending',
+  createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE UNIQUE INDEX IF NOT EXISTS guest_house_bookings_userId_requestId_key ON guest_house_bookings(userId, requestId);
+CREATE INDEX IF NOT EXISTS guest_house_bookings_siteId_status_startsAt_endsAt_idx ON guest_house_bookings(siteId, status, startsAt, endsAt);
+CREATE INDEX IF NOT EXISTS guest_house_bookings_userId_createdAt_idx ON guest_house_bookings(userId, createdAt);
+
+CREATE TABLE IF NOT EXISTS guest_house_booking_rooms (
+  bookingId TEXT NOT NULL REFERENCES guest_house_bookings(id) ON DELETE CASCADE,
+  roomId TEXT NOT NULL REFERENCES guest_house_rooms(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  rateUgx INTEGER NOT NULL,
+  PRIMARY KEY (bookingId, roomId)
+);
+CREATE INDEX IF NOT EXISTS guest_house_booking_rooms_roomId_idx ON guest_house_booking_rooms(roomId);
+
+CREATE TABLE IF NOT EXISTS guest_house_previews (
+  userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  siteId TEXT NOT NULL REFERENCES guest_house_sites(id) ON DELETE CASCADE,
+  coins INTEGER NOT NULL CHECK (coins >= 0),
+  createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (userId, siteId)
+);
+`);

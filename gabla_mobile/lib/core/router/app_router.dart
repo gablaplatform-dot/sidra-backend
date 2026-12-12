@@ -1,3 +1,7 @@
+import '../../features/guest_houses/domain/guest_house.dart';
+import '../../features/guest_houses/presentation/guest_house_booking_screen.dart';
+import '../../features/guest_houses/presentation/guest_house_browse_screen.dart';
+import '../../features/guest_houses/presentation/guest_house_host_screen.dart';
 import '../../features/renting/presentation/provider_rentals_screen.dart';
 import '../theme/form_style.dart';
 import '../../features/community/presentation/event_ticket_screens.dart';
@@ -63,6 +67,7 @@ import '../../features/shop/presentation/shop_screen.dart';
 /// `/login?next=<path>` when there is no session.
 const _signedInOnly = [
   '/profile',
+  '$stayRoot/bookings',
   '/orders',
   '/welcome',
   '/events/tickets',
@@ -318,6 +323,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (c, s) => const ProviderServicesScreen(),
       ),
       GoRoute(
+        path: stayHostRoot,
+        builder: (context, state) => const GuestHouseHostScreen(),
+      ),
+      GoRoute(
+        path: '$stayHostRoot/bookings',
+        builder: (context, state) => const GuestHouseBookingsScreen(host: true),
+      ),
+      GoRoute(
         path: '/profile/services/rentals',
         builder: (c, s) => const ProviderRentalsScreen(),
       ),
@@ -422,6 +435,27 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: '/orders', builder: (c, s) => const MyOrdersScreen()),
       GoRoute(path: '/services', builder: (c, s) => const ServicesScreen()),
+      GoRoute(
+        path: stayRoot,
+        builder: (context, state) => const GuestHouseBrowseScreen(),
+      ),
+      GoRoute(
+        path: '$stayRoot/bookings',
+        builder: (context, state) => const GuestHouseBookingsScreen(),
+      ),
+      GoRoute(
+        path: '$stayRoot/site/:id',
+        builder: (context, state) =>
+            GuestHouseDetailScreen(siteId: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: '$stayRoot/site/:id/book',
+        redirect: (context, state) => ref.read(isSignedInProvider)
+            ? null
+            : Uri(path: '/login', queryParameters: {'next': state.uri.path}).toString(),
+        builder: (context, state) =>
+            GuestHouseBookingScreen(siteId: state.pathParameters['id']!),
+      ),
       GoRoute(
         path: '/services/renting',
         builder: (c, s) => const RentingMapScreen(),

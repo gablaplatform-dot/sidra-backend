@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/style_tokens.dart';
+import '../../guest_houses/domain/guest_house.dart';
 
-/// One dedicated module per row, not a category directory: each service on Gabla is its own
-/// purpose-built experience (Renting is the first), not a generic listing+booking template.
-/// Add the next module here as it ships.
 const _modules = [
   (
     name: 'Renting',
@@ -12,10 +10,14 @@ const _modules = [
     icon: Icons.house_outlined,
     route: '/services/renting',
   ),
+  (
+    name: 'Guest Houses',
+    subtitle: 'Find rooms for a short stay',
+    icon: Icons.night_shelter_outlined,
+    route: stayRoot,
+  ),
 ];
 
-/// The Services tab: a short list of dedicated service modules (just "Renting" today, more to
-/// come) rather than the old generic category-directory + booking browse experience.
 class ServicesScreen extends StatelessWidget {
   const ServicesScreen({super.key});
   @override
@@ -28,8 +30,6 @@ class ServicesScreen extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
           children: [
-            const Text('A dedicated experience for each kind of service.'),
-            const SizedBox(height: 20),
             for (final m in _modules)
               Padding(
                 padding: const EdgeInsets.only(bottom: 14),
@@ -94,12 +94,18 @@ class _ModuleTile extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       subtitle,
-                      style: TextStyle(color: c.onPrimaryContainer.withValues(alpha: .8)),
+                      style: TextStyle(
+                        color: c.onPrimaryContainer.withValues(alpha: .8),
+                      ),
                     ),
                   ],
                 ),
               ),
-              Icon(Icons.arrow_forward_ios_rounded, size: 16, color: c.onPrimaryContainer),
+              Icon(
+                Icons.arrow_forward_ios_rounded,
+                size: 16,
+                color: c.onPrimaryContainer,
+              ),
             ],
           ),
         ),

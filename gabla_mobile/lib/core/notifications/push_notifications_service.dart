@@ -143,6 +143,10 @@ class PushNotificationsService {
       case 'ride_offer':
       case 'ride_accepted':
         return '/ride';
+      case 'guest_house_host':
+        return '/profile/services/guest-houses/bookings';
+      case 'guest_house_booking':
+        return '/services/guest-houses/bookings';
       case 'order':
         return '/orders';
       default:

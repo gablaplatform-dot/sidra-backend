@@ -248,7 +248,8 @@ export const buildApp = () => {
       documentService,
       aiSettingsService,
       aiSearchService,
-      deviceController
+      deviceController,
+      pushService
     })
   );
 

@@ -37,6 +37,8 @@ model User {
   transactions   Transaction[]
   rideTrips      RideTrip[]
   deviceTokens   DeviceToken[]
+  guestHouseBookings GuestHouseBooking[]
+  guestHousePreviews GuestHousePreview[]
   coinWallet CoinWallet?
   rentalPreviews RentalPreview[]
   contactUnlocks ContactUnlock[]
@@ -142,6 +144,7 @@ model AdminInvite {
 }
 
 model Provider {
+  guestHouseSites    GuestHouseSite[]
   id                 String                   @id @default(cuid())
   userId             String                   @unique
   businessName       String
@@ -1712,4 +1715,103 @@ model BusNotification {
   @@unique([bookingId, kind])
   @@index([status, nextAttemptAt])
   @@map("bus_notifications")
+}
+
+model GuestHouseSite {
+  id           String   @id @default(cuid())
+  providerId   String
+  name         String
+  address      String
+  lat          Float
+  lng          Float
+  description  String   @default("")
+  rules        String   @default("")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  provider Provider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  rooms GuestHouseRoom[]
+  previews GuestHousePreview[]
+  bookings GuestHouseBooking[]
+
+  @@index([providerId])
+  @@map("guest_house_sites")
+}
+
+model GuestHouseRoom {
+  id             String   @id @default(cuid())
+  siteId         String
+  name           String
+  roomType       String
+  capacity       Int
+  description    String   @default("")
+  amenities      Json     @default("[]")
+  photos         Json     @default("[]")
+  hourlyRate     Int?
+  dailyRate      Int?
+  availableFrom  DateTime?
+  availableUntil DateTime?
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  site GuestHouseSite @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  bookingRooms GuestHouseBookingRoom[]
+
+  @@index([siteId, active])
+  @@map("guest_house_rooms")
+}
+
+model GuestHouseBooking {
+  id        String   @id @default(cuid())
+  siteId    String
+  userId    String?
+  requestId String
+  startsAt  DateTime
+  endsAt    DateTime
+  guests    Int
+  unit      String
+  units     Int
+  totalUgx  Int
+  rules     String
+  note      String   @default("")
+  status    String   @default("pending")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  site GuestHouseSite @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+  rooms GuestHouseBookingRoom[]
+
+  @@unique([userId, requestId])
+  @@index([siteId, status, startsAt, endsAt])
+  @@index([userId, createdAt])
+  @@map("guest_house_bookings")
+}
+
+model GuestHouseBookingRoom {
+  bookingId String
+  roomId    String
+  name      String
+  rateUgx   Int
+
+  booking GuestHouseBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  room GuestHouseRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@id([bookingId, roomId])
+  @@index([roomId])
+  @@map("guest_house_booking_rooms")
+}
+
+model GuestHousePreview {
+  userId    String
+  siteId    String
+  coins     Int
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  site GuestHouseSite @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@id([userId, siteId])
+  @@map("guest_house_previews")
 }
