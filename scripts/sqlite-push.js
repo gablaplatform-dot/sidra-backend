@@ -1628,3 +1628,46 @@ CREATE TABLE IF NOT EXISTS guest_house_previews (
   PRIMARY KEY (userId, siteId)
 );
 `);
+
+runSql(`
+CREATE TABLE IF NOT EXISTS professional_profiles (
+  id TEXT PRIMARY KEY NOT NULL,
+  providerId TEXT NOT NULL REFERENCES providers(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  profession TEXT NOT NULL,
+  professionKey TEXT NOT NULL,
+  location TEXT NOT NULL,
+  bio TEXT NOT NULL,
+  photo TEXT NOT NULL,
+  phone TEXT NOT NULL,
+  showGallery BOOLEAN NOT NULL DEFAULT 0,
+  gallery JSONB NOT NULL DEFAULT '[]',
+  active BOOLEAN NOT NULL DEFAULT 1,
+  createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS professional_profiles_providerId_idx ON professional_profiles(providerId);
+CREATE INDEX IF NOT EXISTS professional_profiles_active_professionKey_name_idx ON professional_profiles(active, professionKey, name);
+
+CREATE TABLE IF NOT EXISTS professional_services (
+  id TEXT PRIMARY KEY NOT NULL,
+  profileId TEXT NOT NULL REFERENCES professional_profiles(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  priceUgx INTEGER NOT NULL CHECK (priceUgx >= 0),
+  description TEXT NOT NULL DEFAULT '',
+  photos JSONB NOT NULL,
+  active BOOLEAN NOT NULL DEFAULT 1,
+  createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS professional_services_profileId_active_idx ON professional_services(profileId, active);
+
+CREATE TABLE IF NOT EXISTS professional_contacts (
+  userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  profileId TEXT NOT NULL REFERENCES professional_profiles(id) ON DELETE CASCADE,
+  coins INTEGER NOT NULL CHECK (coins >= 0),
+  createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY(userId, profileId)
+);
+CREATE INDEX IF NOT EXISTS professional_contacts_profileId_idx ON professional_contacts(profileId);
+`);

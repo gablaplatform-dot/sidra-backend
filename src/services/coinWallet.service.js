@@ -32,13 +32,13 @@ export function ensureWallet(db, userId, starterCoins) {
   });
 }
 
-export async function debitPreviewCoins(db, userId, coins) {
+export async function debitPreviewCoins(db, userId, coins, message = "You need more coins to open this listing.") {
   const debit = await db.coinWallet.updateMany({
     where: { userId, balance: { gte: coins } },
     data: { balance: { decrement: coins } }
   });
   if (!debit.count) {
-    throw new AppError({ statusCode: 409, code: "INSUFFICIENT_COINS", message: "You need more coins to open this listing." });
+    throw new AppError({ statusCode: 409, code: "INSUFFICIENT_COINS", message });
   }
 }
 
