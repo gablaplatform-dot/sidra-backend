@@ -89,6 +89,12 @@ class ProfessionalSearch {
 
 typedef ProfessionalQuery = ({String text, bool enhance});
 typedef ProfessionalPage = ({List<Professional> items, bool more});
+typedef ProfessionalDirectoryVisit = ({int seed, int rotation});
+
+// Keep a shuffled order per profession for this app session.
+final professionalDirectoryVisitsProvider = Provider(
+  (ref) => <String, ProfessionalDirectoryVisit>{},
+);
 typedef ContactQuote = ({int balance, int cost});
 typedef RevealedContact = ({String phone, int spent});
 
@@ -102,10 +108,13 @@ final professionalSearchProvider = FutureProvider.autoDispose
     );
 
 final professionalDirectoryProvider = FutureProvider.autoDispose
-    .family<ProfessionalPage, ({String key, int page})>(
+    .family<
+      ProfessionalPage,
+      ({String key, int page, ProfessionalDirectoryVisit visit})
+    >(
       (ref, query) => ref
           .watch(professionalRepositoryProvider)
-          .directory(query.key, query.page),
+          .directory(query.key, query.page, query.visit),
     );
 
 final professionalProfileProvider = FutureProvider.autoDispose
@@ -154,10 +163,19 @@ class ProfessionalRepository {
         ),
       );
 
-  Future<ProfessionalPage> directory(String key, int page) async {
+  Future<ProfessionalPage> directory(
+    String key,
+    int page,
+    ProfessionalDirectoryVisit visit,
+  ) async {
     final data = await _api.get<Json>(
       '$_path/directory',
-      query: {'profession': key, 'page': page},
+      query: {
+        'profession': key,
+        'page': page,
+        'seed': visit.seed,
+        'rotation': visit.rotation,
+      },
     );
     return (
       items: _objects(data['items']).map(Professional.fromJson).toList(),

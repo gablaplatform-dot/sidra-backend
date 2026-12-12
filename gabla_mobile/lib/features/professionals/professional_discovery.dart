@@ -455,12 +455,38 @@ class ProfessionalDirectoryScreen extends ConsumerStatefulWidget {
 class _ProfessionalDirectoryScreenState
     extends ConsumerState<ProfessionalDirectoryScreen> {
   int _page = 1;
+  late ProfessionalDirectoryVisit _visit;
+
+  @override
+  void initState() {
+    super.initState();
+    _startVisit();
+  }
+
+  @override
+  void didUpdateWidget(covariant ProfessionalDirectoryScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.profession != widget.profession) _startVisit();
+  }
+
+  void _startVisit() {
+    final visits = ref.read(professionalDirectoryVisitsProvider);
+    final key = widget.profession.trim().toLowerCase();
+    final previous = visits[key];
+    _visit = (
+      seed: previous?.seed ?? math.Random().nextInt(0x80000000),
+      rotation: previous == null ? 0 : (previous.rotation + 1) % 0x80000000,
+    );
+    visits[key] = _visit;
+    _page = 1;
+  }
 
   @override
   Widget build(BuildContext context) {
     final provider = professionalDirectoryProvider((
       key: widget.profession,
       page: _page,
+      visit: _visit,
     ));
     final colors = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;

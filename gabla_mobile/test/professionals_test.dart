@@ -55,6 +55,7 @@ class _Api extends ApiClient {
   }
 
   final enhancedQueries = <String>[];
+  final directoryQueries = <Map<String, dynamic>>[];
 
   @override
   Future<T> get<T>(String path, {Map<String, dynamic>? query}) async {
@@ -76,6 +77,27 @@ class _Api extends ApiClient {
               'gallery': [],
               'showGallery': true,
               'services': [],
+            }
+            as T;
+      case '/professionals/directory':
+        final request = query!;
+        directoryQueries.add(Map.of(request));
+        final page = request['page'] as int;
+        final rotation = request['rotation'] as int;
+        final doctor = (page + rotation).isOdd
+            ? 'Amani Practice'
+            : 'Kato Clinic';
+        return {
+              'items': [
+                {
+                  'id': doctor,
+                  'name': doctor,
+                  'profession': 'Doctor',
+                  'location': 'Kampala',
+                  'photo': '',
+                },
+              ],
+              'more': page == 1,
             }
             as T;
       case '/professionals/search':
@@ -155,6 +177,52 @@ void main() {
     expect(find.text('Find the right professional'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'directory visits rotate the first result without reshuffling pages',
+    (tester) async {
+      final api = _Api();
+      await tester.pumpWidget(
+        _app(
+          api,
+          Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => const ProfessionalDirectoryScreen(
+                      profession: 'doctor',
+                      title: 'Doctors',
+                    ),
+                  ),
+                ),
+                child: const Text('Open doctors'),
+              ),
+            ),
+          ),
+          Brightness.light,
+        ),
+      );
+
+      await tester.tap(find.text('Open doctors'));
+      await tester.pumpAndSettle();
+      expect(find.text('Amani Practice'), findsOneWidget);
+      final first = api.directoryQueries.single;
+      expect(first['rotation'], 0);
+
+      await tester.tap(find.text('Next'));
+      await tester.pumpAndSettle();
+      expect(find.text('Kato Clinic'), findsOneWidget);
+      expect(api.directoryQueries.last, {...first, 'page': 2});
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open doctors'));
+      await tester.pumpAndSettle();
+      expect(find.text('Kato Clinic'), findsOneWidget);
+      expect(api.directoryQueries.last, {...first, 'rotation': 1});
+    },
+  );
 
   testWidgets(
     'contact screen waits for confirmation and then displays the number',
