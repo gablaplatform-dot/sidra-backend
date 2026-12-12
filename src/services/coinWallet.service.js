@@ -24,12 +24,22 @@ export async function coinSettings(db) {
   return row ?? { coinRateUgx: 0, starterCoins: 20, rentalPreviewCoins: 1 };
 }
 
-function ensureWallet(db, userId, starterCoins) {
+export function ensureWallet(db, userId, starterCoins) {
   return db.coinWallet.upsert({
     where: { userId },
     create: { userId, balance: starterCoins },
     update: {}
   });
+}
+
+export async function debitPreviewCoins(db, userId, coins) {
+  const debit = await db.coinWallet.updateMany({
+    where: { userId, balance: { gte: coins } },
+    data: { balance: { decrement: coins } }
+  });
+  if (!debit.count) {
+    throw new AppError({ statusCode: 409, code: "INSUFFICIENT_COINS", message: "You need more coins to open this listing." });
+  }
 }
 
 export async function rentalCategoryIds(db) {
@@ -156,11 +166,7 @@ export class CoinWalletService {
         throw new AppError({ statusCode: 409, code: "COIN_PRICE_CHANGED", message: "The preview price changed. Check the new price before continuing." });
       }
       if (spent > 0) {
-        const debit = await tx.coinWallet.updateMany({
-          where: { userId, balance: { gte: spent } },
-          data: { balance: { decrement: spent } }
-        });
-        if (!debit.count) throw new AppError({ statusCode: 409, code: "INSUFFICIENT_COINS", message: "You need more coins to open this listing." });
+        await debitPreviewCoins(tx, userId, spent);
         await tx.rentalPreview.create({ data: { userId, listingId, coins: spent } });
       }
       const { balance } = await tx.coinWallet.findUniqueOrThrow({ where: { userId } });
