@@ -1,64 +1,32 @@
-name: Deploy Backend To Fly
-
+name: Seed Live Kampala Venues
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - ".github/workflows/fly-deploy.yml"
-      - "Dockerfile"
-      - "fly.toml"
-      - "package.json"
-      - "package-lock.json"
-      - "prisma/**"
-      - "scripts/**"
-      - "src/**"
-      - "public_app/**"
   workflow_dispatch:
 
 concurrency:
-  group: fly-deploy-main
-  cancel-in-progress: true
-
-env:
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  group: sidra-venues-seed
+  cancel-in-progress: false
 
 jobs:
-  deploy:
-    name: Lint And Deploy
+  seed:
+    if: github.ref == 'refs/heads/codex/venues-seed-live'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-
-      - name: Setup Node
-        uses: actions/setup-node@v6
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Install Dependencies
-        run: npm ci
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Ensure Fly Token Exists
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - name: Seed the demonstration catalog
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
         run: |
-          if [ -z "$FLY_API_TOKEN" ]; then
-            echo "Missing GitHub Actions secret: FLY_API_TOKEN"
-            exit 1
-          fi
-
-      - name: Setup Flyctl
-        uses: superfly/flyctl-actions/setup-flyctl@master
-
-      - name: Deploy To Fly
-        env:
-          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
-        run: flyctl deploy --remote-only
+          set -euo pipefail
+          machine=$(flyctl machine list -a sidra-api --json | jq -er '
+            map(select(.state == "started" and any(.config.mounts[]?; .path == "/data")))
+            | if length == 1 then .[0].id else error("Expected one active database-volume machine") end')
+          flyctl machine exec "$machine" -a sidra-api --timeout 45 \
+            "sh -c 'set -e; cd /app; test -f /data/sidra.db; NODE_ENV=production DATABASE_URL=file:/data/sidra.db node scripts/seed-kampala-demo-venues.mjs --live'"
+      - name: Verify the public demo catalog
+        run: |
+          set -euo pipefail
+          curl -fsS --max-time 15 --retry 2 'https://sidra-api.fly.dev/api/v1/venues/sites?q=Demo' |
+            jq -e '[.data.items[] | select(.id | startswith("demo-venue-"))] | length == 6'
