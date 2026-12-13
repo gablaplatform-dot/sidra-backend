@@ -22,7 +22,8 @@ const minute = Joi.number().integer().min(0).max(1439);
 const venue = Joi.object({
   name: text(100).min(2).required(), address: text(240).min(2).required(),
   lat: lat.required(), lng: lng.required(), info: text(3000).min(5).required(),
-  photos: photos.min(1).required(), active
+  photos: photos.min(1).required(),
+  contactPhone: text(24).pattern(/^\+?[0-9][0-9 ().-]{6,21}[0-9]$/).allow(null), active
 });
 const space = Joi.object({
   name: text(100).min(2).required(), info: text(2500).allow("").default(""),
@@ -71,6 +72,11 @@ export function buildVenueRoutes({ pushService } = {}) {
   router.get("/sites", validate(browse, "query"), send((req) => service.search(req.query)));
   router.get("/sites/:venueId", params("venueId"), validate(Joi.object(window).and("startsAt", "endsAt"), "query"),
     send((req) => service.details(req.params.venueId, req.query)));
+  router.get("/sites/:venueId/contact", signedIn, params("venueId"),
+    send((req) => service.contactQuote(req.user.id, req.params.venueId)));
+  router.post("/sites/:venueId/contact", signedIn, params("venueId"),
+    validate(Joi.object({ expectedCost: Joi.number().integer().valid(0, 1).required() })),
+    send((req) => service.revealContact(req.user.id, req.params.venueId, req.body.expectedCost)));
   router.post("/spaces/:spaceId/bookings", signedIn, params("spaceId"), validate(booking),
     send((req) => service.request(req.user.id, req.params.spaceId, req.body), 201));
   router.get("/bookings", signedIn, paging, send((req) => service.listBookings(req.user.id, false, req.query.page, req.query.status)));

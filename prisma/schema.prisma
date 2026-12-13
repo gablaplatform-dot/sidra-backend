@@ -39,6 +39,7 @@ model User {
   deviceTokens   DeviceToken[]
   guestHouseBookings GuestHouseBooking[]
   venueBookings VenueBooking[]
+  venueContacts VenueContact[]
   guestHousePreviews GuestHousePreview[]
   professionalContacts ProfessionalContact[]
   coinWallet CoinWallet?
@@ -1884,12 +1885,14 @@ model Venue {
   lat         Float
   lng         Float
   info        String
+  contactPhone String?
   photos      Json
   active      Boolean      @default(true)
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
   provider    Provider     @relation(fields: [providerId], references: [id], onDelete: Cascade)
   spaces      VenueSpace[]
+  contacts    VenueContact[]
 
   @@index([providerId])
   @@index([active, name, id])
@@ -1960,4 +1963,17 @@ model VenueBooking {
   @@index([spaceId, status, startsAt, endsAt])
   @@index([userId, createdAt])
   @@map("venue_bookings")
+}
+
+model VenueContact {
+  userId    String
+  venueId   String
+  coins     Int
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  venue     Venue    @relation(fields: [venueId], references: [id], onDelete: Cascade)
+
+  @@id([userId, venueId])
+  @@index([venueId])
+  @@map("venue_contacts")
 }

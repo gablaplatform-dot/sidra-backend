@@ -1719,3 +1719,18 @@ CREATE UNIQUE INDEX IF NOT EXISTS venue_bookings_userId_requestId_key ON venue_b
 CREATE INDEX IF NOT EXISTS venue_bookings_spaceId_status_startsAt_endsAt_idx ON venue_bookings(spaceId, status, startsAt, endsAt);
 CREATE INDEX IF NOT EXISTS venue_bookings_userId_createdAt_idx ON venue_bookings(userId, createdAt);
 `);
+
+ensureColumn("venues", "contactPhone", "TEXT");
+runSql(`
+CREATE TABLE IF NOT EXISTS venue_contacts (
+  userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  venueId TEXT NOT NULL REFERENCES venues(id) ON DELETE CASCADE,
+  coins INTEGER NOT NULL CHECK (coins >= 0),
+  createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (userId, venueId)
+);
+CREATE INDEX IF NOT EXISTS venue_contacts_venueId_idx ON venue_contacts(venueId);
+-- Backfill the fictional phone number for the existing Kampala demo catalog.
+UPDATE venues SET contactPhone = '+1 202-555-0142'
+WHERE providerId = 'demo-kampala-venues-provider' AND id LIKE 'demo-venue-%' AND contactPhone IS NULL;
+`);

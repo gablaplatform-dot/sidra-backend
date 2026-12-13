@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { prisma } from "../config/db.js";
 import { AppError } from "../utils/AppError.js";
 import { haversineDistanceKm } from "../utils/geohash.js";
+import { coinSettings, debitPreviewCoins, ensureWallet } from "./coinWallet.service.js";
 
 const approved = { isApproved: true, moderationStatus: "approved" };
 const publishedVenue = { active: true, provider: approved };
@@ -25,6 +26,7 @@ const dayMs = 86_400_000;
 const minuteMs = 60_000;
 const kampalaOffset = 180 * minuteMs;
 const bookingPageSize = 24;
+const contactCost = 1;
 
 const fail = (statusCode, code, message) => new AppError({ statusCode, code, message });
 const missing = () => fail(404, "VENUE_NOT_FOUND", "This venue, space or package could not be found.");
@@ -56,6 +58,16 @@ export function withinVenueHours(space, startsAt, endsAt) {
     if (opening <= availableThrough && closing > availableThrough) availableThrough = closing;
   }
   return end <= availableThrough;
+}
+
+async function venueContact(db, venueId) {
+  const venue = await db.venue.findFirst({
+    where: { id: venueId, ...publishedVenue },
+    select: { contactPhone: true, provider: { select: { userId: true } } }
+  });
+  if (!venue) throw missing();
+  if (!venue.contactPhone) throw fail(404, "VENUE_CONTACT_UNAVAILABLE", "This venue has not added a phone number.");
+  return venue;
 }
 
 function bookingDto(row) {
@@ -155,12 +167,39 @@ export class VenueService {
     const venue = await prisma.venue.findFirst({
       where: { ...publishedVenue, id },
       select: {
-        ...venueFields, provider: { select: { businessName: true } },
+        ...venueFields, contactPhone: true, provider: { select: { businessName: true } },
         spaces: { where: { active: true, packages: { some: { active: true } } }, orderBy: order, select: spaceAvailability(query) }
       }
     });
     if (!venue) throw missing();
-    return { ...venue, spaces: venue.spaces.map((space) => publicSpace(space, query)) };
+    const { contactPhone, ...publicVenue } = venue;
+    return { ...publicVenue, hasContact: Boolean(contactPhone), spaces: venue.spaces.map((space) => publicSpace(space, query)) };
+  }
+
+  async contactQuote(userId, venueId) {
+    const venue = await venueContact(prisma, venueId);
+    const [settings, unlocked] = await Promise.all([
+      coinSettings(prisma),
+      prisma.venueContact.findUnique({ where: { userId_venueId: { userId, venueId } } })
+    ]);
+    const wallet = await ensureWallet(prisma, userId, settings.starterCoins);
+    return { cost: unlocked || venue.provider.userId === userId ? 0 : contactCost, balance: wallet.balance };
+  }
+
+  async revealContact(userId, venueId, expectedCost) {
+    const { starterCoins } = await coinSettings(prisma);
+    await ensureWallet(prisma, userId, starterCoins);
+    return prisma.$transaction(async (tx) => {
+      const venue = await venueContact(tx, venueId);
+      const unlocked = await tx.venueContact.findUnique({ where: { userId_venueId: { userId, venueId } } });
+      const spent = unlocked || venue.provider.userId === userId ? 0 : contactCost;
+      if (spent > expectedCost) throw fail(409, "COIN_PRICE_CHANGED", "Check the current cost before revealing this number.");
+      if (spent) {
+        await debitPreviewCoins(tx, userId, spent, "You need one coin to reveal this venue's contact.");
+        await tx.venueContact.create({ data: { userId, venueId, coins: spent } });
+      }
+      return { phone: venue.contactPhone, spent };
+    });
   }
 
   async hostSites(userId) {
