@@ -9,6 +9,7 @@ import '../../core/utils/money.dart';
 import '../../core/widgets/async_value_view.dart';
 import '../../core/widgets/directory_widgets.dart';
 import '../auth/application/session_controller.dart';
+import '../coins/coin_contact_screen.dart';
 import 'venue_data.dart';
 import 'venue_widgets.dart';
 
@@ -80,10 +81,19 @@ class _VenueDetailScreenState extends ConsumerState<VenueDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final source = venueDetailProvider((id: widget.id, window: _window));
+    final details = ref.watch(source);
     return VenuePage(
       title: 'Venue details',
+      footer: details.valueOrNull?.hasContact == true
+          ? FilledButton.icon(
+              onPressed: () =>
+                  context.push('$venueRoot/site/${widget.id}/contact'),
+              icon: const Icon(Icons.call_outlined),
+              label: const Text('Contact venue'),
+            )
+          : null,
       body: AsyncValueView(
-        value: ref.watch(source),
+        value: details,
         onRetry: () => ref.invalidate(source),
         data: (context, venue) => ListView(
           padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
@@ -142,15 +152,13 @@ class _VenueDetailScreenState extends ConsumerState<VenueDetailScreen> {
               DirectoryListTile(
                 leading: const Icon(Icons.calendar_month_outlined),
                 title: Text(
-                  _window == null
-                      ? 'Check an event time'
-                      : 'Selected event time',
+                  _window == null ? 'Check availability' : 'Event time',
                 ),
-                subtitle: Text(
-                  _window == null
-                      ? 'See which spaces are available'
-                      : '${venueTime(_window!.startsAt)} to ${venueTime(_window!.endsAt)}',
-                ),
+                subtitle: _window == null
+                    ? null
+                    : Text(
+                        '${venueTime(_window!.startsAt)} to ${venueTime(_window!.endsAt)}',
+                      ),
                 trailing: _window == null
                     ? null
                     : IconButton(
@@ -171,52 +179,37 @@ class _VenueDetailScreenState extends ConsumerState<VenueDetailScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        VenueTitle(space.name),
-                        const SizedBox(height: 4),
                         Text(
-                          'Up to ${space.capacity} guests · ${venueHours(space)}',
-                          style: const TextStyle(color: directoryMuted),
+                          space.name,
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w700),
                         ),
-                        if (space.info.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 6),
-                            child: Text(space.info),
-                          ),
-                        if (space.amenities.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 6),
-                            child: Text(space.amenities.join(' · ')),
-                          ),
-                        if (space.available != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 8),
-                            child: Text(
-                              space.available!
-                                  ? 'Available for this time'
-                                  : 'Unavailable for this time',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w700,
-                                color: space.available!
-                                    ? const Color(0xFF176247)
-                                    : const Color(0xFF9B332D),
-                              ),
+                        const SizedBox(height: 4),
+                        Wrap(
+                          spacing: 12,
+                          runSpacing: 4,
+                          children: [
+                            Text(
+                              'Up to ${space.capacity} guests',
+                              style: const TextStyle(color: directoryMuted),
                             ),
-                          ),
+                            if (space.available case final available?)
+                              Text(
+                                available ? 'Available' : 'Unavailable',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  color: available
+                                      ? const Color(0xFF176247)
+                                      : const Color(0xFF9B332D),
+                                ),
+                              ),
+                          ],
+                        ),
                         const SizedBox(height: 10),
                         for (final plan in space.packages)
                           DirectoryListTile(
-                            leading: const Icon(Icons.inventory_2_outlined),
                             title: Text(plan.name),
-                            subtitle: Text(
-                              [
-                                'From ${formatUgx(plan.baseUgx)}',
-                                plan.extras.isEmpty
-                                    ? 'Venue hire only'
-                                    : plan.extras
-                                          .map((extra) => extra.label)
-                                          .join(', '),
-                              ].join(' · '),
-                            ),
+                            subtitle: Text('From ${formatUgx(plan.baseUgx)}'),
                             onTap: space.available == false
                                 ? null
                                 : () => _request(venue, space, plan),
@@ -233,7 +226,7 @@ class _VenueDetailScreenState extends ConsumerState<VenueDetailScreen> {
                   for (final space in venue.spaces) ...space.photos,
                 }.toList(),
               ),
-            if (_tab == _VenueTab.info)
+            if (_tab == _VenueTab.info) ...[
               DirectoryPanel(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -248,14 +241,35 @@ class _VenueDetailScreenState extends ConsumerState<VenueDetailScreen> {
                     ],
                     const SizedBox(height: 10),
                     Text(venue.info),
-                    const SizedBox(height: 12),
-                    Text(
-                      venue.address,
-                      style: const TextStyle(color: directoryMuted),
-                    ),
                   ],
                 ),
               ),
+              for (final space in venue.spaces)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: DirectoryPanel(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        VenueTitle(space.name),
+                        const SizedBox(height: 4),
+                        Text(
+                          venueHours(space),
+                          style: const TextStyle(color: directoryMuted),
+                        ),
+                        if (space.info.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Text(space.info),
+                        ],
+                        if (space.amenities.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Text(space.amenities.join(' · ')),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+            ],
           ],
         ),
       ),
@@ -521,6 +535,22 @@ class _RequestVenueState extends ConsumerState<_RequestVenue> {
         onPressed: _sending ? null : _send,
         child: Text(_sending ? 'Sending…' : 'Send booking request'),
       ),
+    );
+  }
+}
+
+class VenueContactScreen extends ConsumerWidget {
+  const VenueContactScreen({super.key, required this.id});
+  final String id;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return CoinContactScreen(
+      title: 'Contact venue',
+      heading: 'Venue phone number',
+      quote: venueContactProvider(id),
+      reveal: (ref, cost) =>
+          ref.read(venueRepositoryProvider).revealContact(id, cost),
     );
   }
 }

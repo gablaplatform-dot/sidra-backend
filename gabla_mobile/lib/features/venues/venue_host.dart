@@ -272,6 +272,7 @@ class _HostFormState extends ConsumerState<_HostForm> {
   late final _name = TextEditingController(text: _record.name);
   late final _info = TextEditingController(text: _record.info);
   late final _address = TextEditingController(text: widget.venue?.address);
+  late final _contact = TextEditingController(text: widget.venue?.contactPhone);
   late final _capacity = TextEditingController(
     text: widget.space?.capacity.toString(),
   );
@@ -304,6 +305,7 @@ class _HostFormState extends ConsumerState<_HostForm> {
       _name,
       _info,
       _address,
+      _contact,
       _capacity,
       _basePrice,
       _amenities,
@@ -400,6 +402,9 @@ class _HostFormState extends ConsumerState<_HostForm> {
           'lng': location.lng,
           'address': _address.text.trim(),
           'photos': _photos,
+          'contactPhone': _contact.text.trim().isEmpty
+              ? null
+              : _contact.text.trim(),
         });
       case _EditKind.space:
         path = 'sites/${widget.venue!.id}/spaces';
@@ -483,6 +488,23 @@ class _HostFormState extends ConsumerState<_HostForm> {
                   validator: (value) => (value?.trim().length ?? 0) >= 2
                       ? null
                       : 'Enter a display address.',
+                ),
+                TextFormField(
+                  controller: _contact,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(
+                    labelText: 'Phone number (optional)',
+                    helperText: 'Customers can unlock this number with coins.',
+                  ),
+                  validator: (value) {
+                    final phone = value?.trim() ?? '';
+                    return phone.isEmpty ||
+                            RegExp(
+                              r'^\+?[0-9][0-9 ().-]{6,21}[0-9]$',
+                            ).hasMatch(phone)
+                        ? null
+                        : 'Enter a valid phone number.';
+                  },
                 ),
               ],
               if (kind == _EditKind.space) ...[

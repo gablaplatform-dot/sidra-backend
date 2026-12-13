@@ -81,6 +81,33 @@ test("venues support customizable requests and exclusive availability per space"
   });
   await request(`${packagePath}/${plan.id}`, { user: other, body: planBody, method: "PUT", status: 404 });
 
+  const detailsPath = `/venues/sites/${venue.id}`;
+  const contactPath = detailsPath + "/contact";
+  assert.equal((await request(detailsPath)).hasContact, false);
+  assert.equal((await request(contactPath, { user: guest, status: 404 })).code, "VENUE_CONTACT_UNAVAILABLE");
+  const phone = "+1 202-555-0142";
+  await request(`${hostPath}/sites/${venue.id}`, {
+    user: owner, method: "PUT", body: { ...venueBody, contactPhone: phone }
+  });
+  const publicDetail = await request(detailsPath);
+  assert.equal(publicDetail.hasContact, true);
+  assert.equal("contactPhone" in publicDetail, false);
+  assert.ok(!JSON.stringify(publicDetail).includes(phone));
+  await request(contactPath, { status: 401 });
+  await request(contactPath, { body: { expectedCost: 1 }, status: 401 });
+  const quote = await request(contactPath, { user: guest });
+  assert.equal(quote.cost, 1);
+  assert.equal((await request(contactPath, { user: guest, body: { expectedCost: 0 }, status: 409 })).code, "COIN_PRICE_CHANGED");
+  const reveal = () => request(contactPath, { user: guest, body: { expectedCost: 1 } });
+  const reveals = await Promise.all([reveal(), reveal()]);
+  assert.deepEqual(reveals.map(({ spent }) => spent).sort(), [0, 1]);
+  assert.ok(reveals.every((item) => item.phone === phone));
+  assert.deepEqual(await request(contactPath, { user: guest }), { cost: 0, balance: quote.balance - 1 });
+  assert.deepEqual(await request(contactPath, { user: owner, body: { expectedCost: 0 } }), { phone, spent: 0 });
+  await request(contactPath, { user: empty });
+  await prisma.coinWallet.update({ where: { userId: empty.id }, data: { balance: 0 } });
+  assert.equal((await request(contactPath, { user: empty, body: { expectedCost: 1 }, status: 409 })).code, "INSUFFICIENT_COINS");
+
   const tomorrow = new Date();
   const start = new Date(Date.UTC(tomorrow.getUTCFullYear(), tomorrow.getUTCMonth(), tomorrow.getUTCDate() + 2, 11));
   const end = new Date(+start + 4 * 3_600_000);

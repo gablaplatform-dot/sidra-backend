@@ -26,9 +26,16 @@ class _VenueApi extends ApiClient {
       );
 
   VenueJson? sent;
+  VenueJson? contactRequest;
 
   @override
   Future<T> get<T>(String path, {Map<String, dynamic>? query}) async {
+    if (path == '/venues/sites/site/contact') {
+      return {'balance': 20, 'cost': 1} as T;
+    }
+    if (path == '/payments/coins') {
+      return {'balance': 20} as T;
+    }
     expect(path, '/venues/sites/site');
     expect(query?['startsAt'], isNotNull);
     return {
@@ -39,6 +46,7 @@ class _VenueApi extends ApiClient {
           'lat': .331,
           'lng': 32.599,
           'photos': [],
+          'hasContact': true,
           'spaces': [
             {
               'id': 'garden',
@@ -82,6 +90,10 @@ class _VenueApi extends ApiClient {
 
   @override
   Future<T> post<T>(String path, {Object? body}) async {
+    if (path == '/venues/sites/site/contact') {
+      contactRequest = body as VenueJson;
+      return {'phone': '+1 202-555-0142', 'spent': 1} as T;
+    }
     expect(path, '/venues/spaces/garden/bookings');
     sent = body as VenueJson;
     return {'id': 'request'} as T;
@@ -108,6 +120,10 @@ void main() {
                 VenueDetailScreen(id: 'site', initialWindow: window),
           ),
           GoRoute(
+            path: '$venueRoot/site/site/contact',
+            builder: (_, _) => const VenueContactScreen(id: 'site'),
+          ),
+          GoRoute(
             path: '$venueRoot/bookings',
             builder: (_, _) => const Scaffold(body: Text('Booking history')),
           ),
@@ -125,9 +141,22 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      await tester.tap(find.text('Contact venue'));
+      await tester.pumpAndSettle();
+      expect(api.contactRequest, isNull);
+      expect(find.text('+1 202-555-0142'), findsNothing);
+      await tester.tap(find.text('Reveal number · 1 coin'));
+      await tester.pumpAndSettle();
+      expect(api.contactRequest, {'expectedCost': 1});
+      expect(find.text('+1 202-555-0142'), findsOneWidget);
+      expect(find.text('Call now'), findsOneWidget);
+      router.pop();
+      await tester.pumpAndSettle();
+
       await tester.tap(find.text('Info'));
       await tester.pumpAndSettle();
       expect(find.text('A venue for receptions.'), findsOneWidget);
+      expect(find.text('Tables'), findsOneWidget);
       await tester.tap(find.text('Gallery'));
       await tester.pumpAndSettle();
       expect(find.text('No venue photos yet.'), findsOneWidget);
@@ -138,6 +167,8 @@ void main() {
         110,
       );
       await tester.pumpAndSettle();
+      expect(find.text('Tables'), findsNothing);
+      expect(find.textContaining('Catering'), findsNothing);
       await tester.tap(find.text('Reception package'));
       await tester.pumpAndSettle();
 

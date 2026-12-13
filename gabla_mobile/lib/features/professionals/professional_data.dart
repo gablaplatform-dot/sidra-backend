@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/network_providers.dart';
 import '../auth/application/session_controller.dart';
+import '../coins/contact_quote.dart';
 
 const professionalRoot = '/services/professionals';
 const professionalManageRoot = '/profile/services/professionals';
@@ -95,8 +96,6 @@ typedef ProfessionalDirectoryVisit = ({int seed, int rotation});
 final professionalDirectoryVisitsProvider = Provider(
   (ref) => <String, ProfessionalDirectoryVisit>{},
 );
-typedef ContactQuote = ({int balance, int cost});
-typedef RevealedContact = ({String phone, int spent});
 
 final professionalRepositoryProvider = Provider(
   (ref) => ProfessionalRepository(ref.watch(apiClientProvider)),

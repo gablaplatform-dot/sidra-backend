@@ -474,6 +474,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(
+        path: '$venueRoot/site/:id/contact',
+        redirect: (context, state) => ref.read(isSignedInProvider)
+            ? null
+            : Uri(
+                path: '/login',
+                queryParameters: {'next': state.uri.path},
+              ).toString(),
+        builder: (context, state) =>
+            VenueContactScreen(id: state.pathParameters['id']!),
+      ),
+      GoRoute(
         path: '$venueRoot/bookings',
         builder: (context, state) => const VenueBookingsScreen(),
       ),

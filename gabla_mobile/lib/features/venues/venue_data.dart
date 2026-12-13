@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/network_providers.dart';
 import '../auth/application/session_controller.dart';
+import '../coins/contact_quote.dart';
 
 const venueRoot = '/services/venues';
 const venueHostRoot = '/profile/services/venues';
@@ -73,13 +74,16 @@ class Venue {
       info = json['info'] as String,
       lat = (json['lat'] as num).toDouble(),
       lng = (json['lng'] as num).toDouble(),
+      hasContact = json['hasContact'] as bool? ?? false,
+      contactPhone = json['contactPhone'] as String?,
       host = (json['provider'] as Map?)?['businessName'] as String?,
       photos = _strings(json['photos']),
       active = json['active'] as bool? ?? true,
       spaces = _rows(json['spaces']).map(VenueSpace.fromJson).toList();
 
   final String id, name, address, info;
-  final String? host;
+  final String? host, contactPhone;
+  final bool hasContact;
   final double lat, lng;
   final List<String> photos;
   final List<VenueSpace> spaces;
@@ -215,6 +219,14 @@ final venueBookingsProvider = FutureProvider.autoDispose
       return ref.watch(venueRepositoryProvider).bookings(query);
     });
 
+final venueContactProvider = FutureProvider.autoDispose
+    .family<ContactQuote, String>((ref, id) {
+      ref.watch(
+        sessionControllerProvider.select((state) => state.valueOrNull?.user.id),
+      );
+      return ref.watch(venueRepositoryProvider).quoteContact(id);
+    });
+
 class VenueRepository {
   VenueRepository(this._api);
   final ApiClient _api;
@@ -251,6 +263,19 @@ class VenueRepository {
       query: venueWindowQuery(query.window),
     ),
   );
+
+  Future<ContactQuote> quoteContact(String id) async {
+    final data = await _api.get<VenueJson>('$_path/sites/$id/contact');
+    return (balance: data['balance'] as int, cost: data['cost'] as int);
+  }
+
+  Future<RevealedContact> revealContact(String id, int cost) async {
+    final data = await _api.post<VenueJson>(
+      '$_path/sites/$id/contact',
+      body: {'expectedCost': cost},
+    );
+    return (phone: data['phone'] as String, spent: data['spent'] as int);
+  }
 
   Future<List<Venue>> hostSites() async => _rows(
     await _api.getList('$_path/host/sites'),
