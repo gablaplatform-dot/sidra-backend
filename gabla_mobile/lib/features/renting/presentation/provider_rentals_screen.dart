@@ -7,6 +7,7 @@ import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/directory_widgets.dart';
 import '../../guest_houses/domain/guest_house.dart';
 import '../../professionals/professional_data.dart';
+import '../../venues/venue_data.dart';
 import '../../shop/domain/product.dart';
 import '../../shop/presentation/commerce_widgets.dart';
 import '../application/provider_rentals.dart';
@@ -34,6 +35,12 @@ class ProviderServicesScreen extends StatelessWidget {
         'Manage professional profiles and services',
         'professionals',
         professionalManageRoot,
+      ),
+      (
+        'Venues',
+        'Manage spaces, packages and bookings',
+        'venues',
+        venueHostRoot,
       ),
     ];
     return Scaffold(

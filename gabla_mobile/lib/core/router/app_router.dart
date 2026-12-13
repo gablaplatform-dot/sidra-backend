@@ -60,6 +60,11 @@ import '../../features/settings/presentation/appearance_screen.dart';
 import '../../features/renting/presentation/renting_home_screen.dart';
 import '../../features/renting/presentation/renting_map_screen.dart';
 import '../../features/services/presentation/services_screen.dart';
+import '../../features/venues/venue_bookings.dart';
+import '../../features/venues/venue_browse.dart';
+import '../../features/venues/venue_data.dart';
+import '../../features/venues/venue_detail.dart';
+import '../../features/venues/venue_host.dart';
 import '../../features/videoFeed/presentation/video_feed_screen.dart';
 import '../../features/shop/presentation/product_detail_screen.dart';
 import '../../features/shop/presentation/shop_categories_screen.dart';
@@ -72,6 +77,7 @@ import '../../features/shop/presentation/shop_screen.dart';
 const _signedInOnly = [
   '/profile',
   '$stayRoot/bookings',
+  '$venueRoot/bookings',
   '/orders',
   '/welcome',
   '/events/tickets',
@@ -336,6 +342,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             ManageProfessionalScreen(id: state.pathParameters['id']!),
       ),
       GoRoute(
+        path: venueHostRoot,
+        builder: (context, state) => const VenueHostScreen(),
+      ),
+      GoRoute(
+        path: '$venueHostRoot/bookings',
+        builder: (context, state) => const VenueBookingsScreen(host: true),
+      ),
+      GoRoute(
         path: stayHostRoot,
         builder: (context, state) => const GuestHouseHostScreen(),
       ),
@@ -448,6 +462,21 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: '/orders', builder: (c, s) => const MyOrdersScreen()),
       GoRoute(path: '/services', builder: (c, s) => const ServicesScreen()),
+      GoRoute(
+        path: venueRoot,
+        builder: (context, state) => const VenueBrowseScreen(),
+      ),
+      GoRoute(
+        path: '$venueRoot/site/:id',
+        builder: (context, state) => VenueDetailScreen(
+          id: state.pathParameters['id']!,
+          initialWindow: readVenueWindow(state.uri.queryParameters),
+        ),
+      ),
+      GoRoute(
+        path: '$venueRoot/bookings',
+        builder: (context, state) => const VenueBookingsScreen(),
+      ),
       GoRoute(
         path: professionalRoot,
         builder: (context, state) => const ProfessionalsScreen(),

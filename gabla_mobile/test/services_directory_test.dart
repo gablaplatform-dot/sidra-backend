@@ -5,6 +5,7 @@ import 'package:gabla_mobile/core/theme/app_theme_style.dart';
 import 'package:gabla_mobile/features/guest_houses/domain/guest_house.dart';
 import 'package:gabla_mobile/features/professionals/professional_data.dart';
 import 'package:gabla_mobile/features/services/presentation/services_screen.dart';
+import 'package:gabla_mobile/features/venues/venue_data.dart';
 import 'package:go_router/go_router.dart';
 
 void main() {
@@ -74,7 +75,12 @@ void main() {
       initialLocation: '/services',
       routes: [
         GoRoute(path: '/services', builder: (_, _) => const ServicesScreen()),
-        for (final path in ['/services/renting', stayRoot, professionalRoot])
+        for (final path in [
+          '/services/renting',
+          stayRoot,
+          professionalRoot,
+          venueRoot,
+        ])
           GoRoute(
             path: path,
             builder: (_, _) => Scaffold(body: Text('Opened $path')),
@@ -86,8 +92,18 @@ void main() {
     for (final (label, path) in [
       ('Renting', '/services/renting'),
       ('Guest Houses', stayRoot),
+      ('Venues', venueRoot),
       ('Professionals', professionalRoot),
     ]) {
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text(label).hitTestable(),
+        100,
+        scrollable: find.descendant(
+          of: find.byType(ListView),
+          matching: find.byType(Scrollable),
+        ),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text(label));
       await tester.pumpAndSettle();

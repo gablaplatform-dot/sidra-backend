@@ -1671,3 +1671,51 @@ CREATE TABLE IF NOT EXISTS professional_contacts (
 );
 CREATE INDEX IF NOT EXISTS professional_contacts_profileId_idx ON professional_contacts(profileId);
 `);
+
+runSql(`
+CREATE TABLE IF NOT EXISTS venues (
+  id TEXT PRIMARY KEY NOT NULL,
+  providerId TEXT NOT NULL REFERENCES providers(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, address TEXT NOT NULL, lat REAL NOT NULL, lng REAL NOT NULL,
+  info TEXT NOT NULL, photos JSONB NOT NULL,
+  active BOOLEAN NOT NULL DEFAULT 1,
+  createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS venues_providerId_idx ON venues(providerId);
+CREATE INDEX IF NOT EXISTS venues_active_name_id_idx ON venues(active, name, id);
+CREATE TABLE IF NOT EXISTS venue_spaces (
+  id TEXT PRIMARY KEY NOT NULL,
+  venueId TEXT NOT NULL REFERENCES venues(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, info TEXT NOT NULL DEFAULT '', capacity INTEGER NOT NULL,
+  amenities JSONB NOT NULL, photos JSONB NOT NULL, weekdays JSONB NOT NULL,
+  opensMinute INTEGER NOT NULL, closesMinute INTEGER NOT NULL,
+  active BOOLEAN NOT NULL DEFAULT 1,
+  createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS venue_spaces_venueId_active_idx ON venue_spaces(venueId, active);
+CREATE TABLE IF NOT EXISTS venue_packages (
+  id TEXT PRIMARY KEY NOT NULL,
+  spaceId TEXT NOT NULL REFERENCES venue_spaces(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, info TEXT NOT NULL DEFAULT '', baseUgx INTEGER NOT NULL,
+  extras JSONB NOT NULL, active BOOLEAN NOT NULL DEFAULT 1,
+  createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS venue_packages_spaceId_active_idx ON venue_packages(spaceId, active);
+CREATE TABLE IF NOT EXISTS venue_bookings (
+  id TEXT PRIMARY KEY NOT NULL,
+  spaceId TEXT NOT NULL REFERENCES venue_spaces(id) ON DELETE CASCADE,
+  packageId TEXT REFERENCES venue_packages(id) ON DELETE SET NULL,
+  userId TEXT REFERENCES users(id) ON DELETE SET NULL,
+  requestId TEXT, requestHash TEXT, startsAt DATETIME NOT NULL, endsAt DATETIME NOT NULL,
+  guests INTEGER, totalUgx INTEGER, details JSONB NOT NULL,
+  note TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'pending', source TEXT NOT NULL DEFAULT 'gabla',
+  createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE UNIQUE INDEX IF NOT EXISTS venue_bookings_userId_requestId_key ON venue_bookings(userId, requestId);
+CREATE INDEX IF NOT EXISTS venue_bookings_spaceId_status_startsAt_endsAt_idx ON venue_bookings(spaceId, status, startsAt, endsAt);
+CREATE INDEX IF NOT EXISTS venue_bookings_userId_createdAt_idx ON venue_bookings(userId, createdAt);
+`);

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/widgets/directory_widgets.dart';
 import '../../guest_houses/domain/guest_house.dart';
 import '../../professionals/professional_data.dart';
+import '../../venues/venue_data.dart';
 
 typedef _ServiceEntry = ({
   String name,
@@ -17,7 +18,8 @@ typedef _ServiceEntry = ({
 
 enum _Group {
   stays('Stays & rentals'),
-  experts('Local experts');
+  experts('Local experts'),
+  events('Events');
 
   const _Group(this.title);
   final String title;
@@ -41,6 +43,16 @@ const _services = <_Group, List<_ServiceEntry>>{
       route: stayRoot,
       keywords:
           'hotel accommodation airbnb air bnb lodging holiday room guesthouse',
+    ),
+  ],
+  _Group.events: [
+    (
+      name: 'Venues',
+      subtitle: 'Find event spaces and packages',
+      artwork: 'services_venues',
+      fallback: Icons.celebration_outlined,
+      route: venueRoot,
+      keywords: 'event function hall wedding reception conference parties hire',
     ),
   ],
   _Group.experts: [
