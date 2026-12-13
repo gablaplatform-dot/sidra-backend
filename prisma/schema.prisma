@@ -38,6 +38,7 @@ model User {
   rideTrips      RideTrip[]
   deviceTokens   DeviceToken[]
   guestHouseBookings GuestHouseBooking[]
+  venueBookings VenueBooking[]
   guestHousePreviews GuestHousePreview[]
   professionalContacts ProfessionalContact[]
   coinWallet CoinWallet?
@@ -146,6 +147,7 @@ model AdminInvite {
 
 model Provider {
   guestHouseSites    GuestHouseSite[]
+  venues Venue[]
   professionalProfiles ProfessionalProfile[]
   id                 String                   @id @default(cuid())
   userId             String                   @unique
@@ -1872,4 +1874,90 @@ model ProfessionalContact {
   @@id([userId, profileId])
   @@index([profileId])
   @@map("professional_contacts")
+}
+
+model Venue {
+  id          String       @id @default(cuid())
+  providerId  String
+  name        String
+  address     String
+  lat         Float
+  lng         Float
+  info        String
+  photos      Json
+  active      Boolean      @default(true)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  provider    Provider     @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  spaces      VenueSpace[]
+
+  @@index([providerId])
+  @@index([active, name, id])
+  @@map("venues")
+}
+
+model VenueSpace {
+  id           String         @id @default(cuid())
+  venueId      String
+  name         String
+  info         String         @default("")
+  capacity     Int
+  amenities    Json
+  photos       Json
+  weekdays     Json
+  opensMinute  Int
+  closesMinute Int
+  active       Boolean        @default(true)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  venue        Venue          @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  packages     VenuePackage[]
+  bookings     VenueBooking[]
+
+  @@index([venueId, active])
+  @@map("venue_spaces")
+}
+
+model VenuePackage {
+  id          String         @id @default(cuid())
+  spaceId     String
+  name        String
+  info        String         @default("")
+  baseUgx     Int
+  extras      Json
+  active      Boolean        @default(true)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  space       VenueSpace     @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  bookings    VenueBooking[]
+
+  @@index([spaceId, active])
+  @@map("venue_packages")
+}
+
+model VenueBooking {
+  id           String        @id @default(cuid())
+  spaceId      String
+  packageId    String?
+  userId       String?
+  requestId    String?
+  requestHash  String?
+  startsAt     DateTime
+  endsAt       DateTime
+  guests       Int?
+  totalUgx     Int?
+  details      Json
+  note         String        @default("")
+  status       String        @default("pending")
+  source       String        @default("gabla")
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  space        VenueSpace    @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  package      VenuePackage? @relation(fields: [packageId], references: [id], onDelete: SetNull)
+  user         User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, requestId])
+  @@index([spaceId, status, startsAt, endsAt])
+  @@index([userId, createdAt])
+  @@map("venue_bookings")
 }
