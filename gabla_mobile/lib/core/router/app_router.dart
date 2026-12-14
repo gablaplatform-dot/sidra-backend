@@ -1,3 +1,6 @@
+import '../../features/education/education_browse.dart';
+import '../../features/education/education_data.dart';
+import '../../features/education/education_manage.dart';
 import '../../features/professionals/professional_data.dart';
 import '../../features/professionals/professional_discovery.dart';
 import '../../features/professionals/professional_manage.dart';
@@ -333,6 +336,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (c, s) => const ProviderServicesScreen(),
       ),
       GoRoute(
+        path: educationManageRoot,
+        builder: (_, _) => const EducationManageScreen(),
+      ),
+      GoRoute(
+        path: '$educationManageRoot/:id',
+        builder: (_, state) =>
+            EducationManageDetailScreen(id: state.pathParameters['id']!),
+      ),
+      GoRoute(
         path: professionalManageRoot,
         builder: (context, state) => const ProfessionalManageScreen(),
       ),
@@ -462,6 +474,26 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: '/orders', builder: (c, s) => const MyOrdersScreen()),
       GoRoute(path: '/services', builder: (c, s) => const ServicesScreen()),
+      GoRoute(
+        path: educationRoot,
+        builder: (_, _) => const EducationBrowseScreen(),
+      ),
+      GoRoute(
+        path: '$educationRoot/institution/:id',
+        builder: (_, state) =>
+            EducationDetailScreen(id: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: '$educationRoot/institution/:id/contact',
+        redirect: (_, state) => ref.read(isSignedInProvider)
+            ? null
+            : Uri(
+                path: '/login',
+                queryParameters: {'next': state.uri.path},
+              ).toString(),
+        builder: (_, state) =>
+            EducationContactScreen(id: state.pathParameters['id']!),
+      ),
       GoRoute(
         path: venueRoot,
         builder: (context, state) => const VenueBrowseScreen(),

@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/directory_widgets.dart';
+import '../../education/education_browse.dart';
+import '../../education/education_data.dart';
 import '../../guest_houses/domain/guest_house.dart';
 import '../../professionals/professional_data.dart';
 import '../../venues/venue_data.dart';
@@ -36,6 +38,7 @@ class ProviderServicesScreen extends StatelessWidget {
         'professionals',
         professionalManageRoot,
       ),
+      ('Education', 'Manage institutions and courses', '', educationManageRoot),
       (
         'Venues',
         'Manage spaces, packages and bookings',
@@ -65,10 +68,12 @@ class ProviderServicesScreen extends StatelessWidget {
                     child: DirectoryRow(
                       title: title,
                       subtitle: subtitle,
-                      leading: Image.asset(
-                        'assets/artwork/services_$artwork.webp',
-                        excludeFromSemantics: true,
-                      ),
+                      leading: route == educationManageRoot
+                          ? const EducationIcon()
+                          : Image.asset(
+                              'assets/artwork/services_$artwork.webp',
+                              excludeFromSemantics: true,
+                            ),
                       onTap: () => context.push(route),
                     ),
                   ),

@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/widgets/directory_widgets.dart';
+import '../../education/education_browse.dart';
+import '../../education/education_data.dart';
 import '../../guest_houses/domain/guest_house.dart';
 import '../../professionals/professional_data.dart';
 import '../../venues/venue_data.dart';
@@ -19,7 +21,8 @@ typedef _ServiceEntry = ({
 enum _Group {
   stays('Stays & rentals'),
   experts('Local experts'),
-  events('Events');
+  events('Events'),
+  learning('Learning');
 
   const _Group(this.title);
   final String title;
@@ -64,6 +67,16 @@ const _services = <_Group, List<_ServiceEntry>>{
       route: professionalRoot,
       keywords:
           'doctor lawyer architect photographer dentist electrician expert',
+    ),
+  ],
+  _Group.learning: [
+    (
+      name: 'Education',
+      subtitle: 'Find schools, institutions and courses',
+      artwork: '',
+      fallback: Icons.school_rounded,
+      route: educationRoot,
+      keywords: 'study college university training campus education',
     ),
   ],
 };
@@ -254,12 +267,16 @@ class _ServicesScreenState extends State<ServicesScreen> {
                               DirectoryRow(
                                 title: entry.name,
                                 subtitle: entry.subtitle,
-                                leading: Image.asset(
-                                  'assets/artwork/${entry.artwork}.webp',
-                                  excludeFromSemantics: true,
-                                  errorBuilder: (_, _, _) =>
-                                      Icon(entry.fallback, color: directoryInk),
-                                ),
+                                leading: entry.route == educationRoot
+                                    ? const EducationIcon()
+                                    : Image.asset(
+                                        'assets/artwork/${entry.artwork}.webp',
+                                        excludeFromSemantics: true,
+                                        errorBuilder: (_, _, _) => Icon(
+                                          entry.fallback,
+                                          color: directoryInk,
+                                        ),
+                                      ),
                                 onTap: () => context.push(entry.route),
                               ),
                           ],

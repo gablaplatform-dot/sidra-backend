@@ -16,9 +16,11 @@ class CoinContactScreen extends ConsumerWidget {
     required this.heading,
     required this.quote,
     required this.reveal,
+    this.contactDetails = false,
   });
 
   final String title, heading;
+  final bool contactDetails;
   final AutoDisposeFutureProvider<ContactQuote> quote;
   final Future<RevealedContact> Function(WidgetRef, int) reveal;
 
@@ -39,6 +41,7 @@ class CoinContactScreen extends ConsumerWidget {
               heading: heading,
               quote: quote,
               reveal: reveal,
+              contactDetails: contactDetails,
             ),
     );
   }
@@ -48,11 +51,13 @@ class _ContactBody extends ConsumerStatefulWidget {
   const _ContactBody({
     super.key,
     required this.user,
+    required this.contactDetails,
     required this.heading,
     required this.quote,
     required this.reveal,
   });
   final String user, heading;
+  final bool contactDetails;
   final AutoDisposeFutureProvider<ContactQuote> quote;
   final Future<RevealedContact> Function(WidgetRef, int) reveal;
 
@@ -85,7 +90,7 @@ class _ContactBodyState extends ConsumerState<_ContactBody> {
       setState(
         () => _error = error is ApiException
             ? error.message
-            : 'Could not reveal the number. Try again.',
+            : 'Could not reveal the contact details. Try again.',
       );
       ref.invalidate(widget.quote);
     } finally {
@@ -93,17 +98,13 @@ class _ContactBodyState extends ConsumerState<_ContactBody> {
     }
   }
 
-  Future<void> _call(String number) async {
-    final uri = Uri(
-      scheme: 'tel',
-      path: number.replaceAll(RegExp(r'[^+0-9]'), ''),
-    );
+  Future<void> _open(Uri uri, String error) async {
     try {
       if (await launchUrl(uri)) return;
     } catch (_) {
-      // The device may not have a dialer.
+      // A device can lack an app for this link.
     }
-    if (mounted) setState(() => _error = 'The dialer could not be opened.');
+    if (mounted) setState(() => _error = error);
   }
 
   @override
@@ -140,21 +141,40 @@ class _ContactBodyState extends ConsumerState<_ContactBody> {
                 ),
                 const SizedBox(height: 12),
                 if (revealed != null) ...[
-                  SelectableText(
-                    revealed.phone,
-                    style: theme.textTheme.titleLarge,
-                  ),
                   if (revealed.spent > 0)
-                    Text(
-                      '1 coin used',
-                      style: TextStyle(color: colors.onSurfaceVariant),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text(
+                        '1 coin used',
+                        style: TextStyle(color: colors.onSurfaceVariant),
+                      ),
                     ),
-                  const SizedBox(height: 16),
-                  FilledButton.icon(
-                    onPressed: () => _call(revealed.phone),
-                    icon: const Icon(Icons.call_rounded),
-                    label: const Text('Call now'),
-                  ),
+                  if (revealed.phone case final number?) ...[
+                    SelectableText(number, style: theme.textTheme.titleLarge),
+                    FilledButton.icon(
+                      onPressed: () => _open(
+                        Uri(
+                          scheme: 'tel',
+                          path: number.replaceAll(RegExp(r'[^+0-9]'), ''),
+                        ),
+                        'The dialer could not be opened.',
+                      ),
+                      icon: const Icon(Icons.call_rounded),
+                      label: const Text('Call now'),
+                    ),
+                  ],
+                  if (revealed.email case final email?) ...[
+                    const SizedBox(height: 12),
+                    SelectableText(email, style: theme.textTheme.titleMedium),
+                    FilledButton.tonalIcon(
+                      onPressed: () => _open(
+                        Uri(scheme: 'mailto', path: email),
+                        'An email app could not be opened.',
+                      ),
+                      icon: const Icon(Icons.mail_outline),
+                      label: const Text('Send email'),
+                    ),
+                  ],
                 ] else
                   AsyncValueView(
                     value: quote,
@@ -169,8 +189,10 @@ class _ContactBodyState extends ConsumerState<_ContactBody> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           if (data.cost > 0)
-                            const Text(
-                              'Reveal the phone number once for 1 coin. You can reopen it for free.',
+                            Text(
+                              widget.contactDetails
+                                  ? 'Unlock contact details for 1 coin. You can reopen them for free.'
+                                  : 'Reveal the phone number once for 1 coin. You can reopen it for free.',
                             ),
                           const SizedBox(height: 12),
                           FilledButton(
@@ -188,8 +210,12 @@ class _ContactBodyState extends ConsumerState<_ContactBody> {
                                   : needsCoins
                                   ? 'Top up coins'
                                   : data.cost == 0
-                                  ? 'Show number'
-                                  : 'Reveal number · 1 coin',
+                                  ? (widget.contactDetails
+                                        ? 'Show contacts'
+                                        : 'Show number')
+                                  : (widget.contactDetails
+                                        ? 'Unlock contacts · 1 coin'
+                                        : 'Reveal number · 1 coin'),
                             ),
                           ),
                         ],

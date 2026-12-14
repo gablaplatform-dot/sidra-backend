@@ -195,7 +195,11 @@ class ProfessionalRepository {
       '$_path/profiles/$id/contact',
       body: {'expectedCost': cost},
     );
-    return (phone: data['phone'] as String, spent: data['spent'] as int);
+    return (
+      phone: data['phone'] as String,
+      email: null,
+      spent: data['spent'] as int,
+    );
   }
 
   Future<List<Professional>> managed() async => _objects(

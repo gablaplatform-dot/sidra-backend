@@ -25,6 +25,7 @@ import { buildDocumentRoutes } from "./document.routes.js";
 import { buildAudienceRoutes } from "./audience.routes.js";
 import { buildAiAdminRoutes } from "./aiAdmin.routes.js";
 import { buildProfessionalRoutes } from "./professional.routes.js";
+import { buildEducationRoutes } from "./education.routes.js";
 import { buildVenueRoutes } from "./venue.routes.js";
 import { buildGuestHouseRoutes } from "./guestHouse.routes.js";
 import { buildDeviceRoutes } from "./devices.routes.js";
@@ -63,6 +64,7 @@ export const buildRoutes = ({
   router.get("/health", (_req, res) => res.status(200).json({ data: { ok: true } }));
   router.use("/professionals", buildProfessionalRoutes({ aiSearchService }));
   router.use("/guest-houses", buildGuestHouseRoutes({ pushService }));
+  router.use("/education", buildEducationRoutes());
   router.use("/venues", buildVenueRoutes({ pushService }));
   router.use("/devices", buildDeviceRoutes({ deviceController }));
   router.use("/jobs", buildCommunityRoutes("job"));

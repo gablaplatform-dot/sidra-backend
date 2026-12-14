@@ -1734,3 +1734,44 @@ CREATE INDEX IF NOT EXISTS venue_contacts_venueId_idx ON venue_contacts(venueId)
 UPDATE venues SET contactPhone = '+1 202-555-0142'
 WHERE providerId = 'demo-kampala-venues-provider' AND id LIKE 'demo-venue-%' AND contactPhone IS NULL;
 `);
+
+runSql(`
+CREATE TABLE IF NOT EXISTS education_institutions (
+  id TEXT NOT NULL PRIMARY KEY,
+  providerId TEXT NOT NULL REFERENCES providers(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  type TEXT NOT NULL,
+  address TEXT NOT NULL,
+  lat REAL,
+  lng REAL,
+  info TEXT NOT NULL,
+  photos JSONB NOT NULL,
+  contactPhone TEXT,
+  contactEmail TEXT,
+  active BOOLEAN NOT NULL DEFAULT 1,
+  createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updatedAt DATETIME NOT NULL
+);
+CREATE INDEX IF NOT EXISTS education_institutions_providerId_idx ON education_institutions(providerId);
+CREATE INDEX IF NOT EXISTS education_institutions_active_type_name_idx ON education_institutions(active, type, name);
+CREATE TABLE IF NOT EXISTS education_courses (
+  id TEXT NOT NULL PRIMARY KEY,
+  institutionId TEXT NOT NULL REFERENCES education_institutions(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL,
+  costUgx INTEGER NOT NULL CHECK (costUgx >= 0),
+  duration TEXT,
+  active BOOLEAN NOT NULL DEFAULT 1,
+  createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updatedAt DATETIME NOT NULL
+);
+CREATE INDEX IF NOT EXISTS education_courses_institutionId_active_costUgx_idx ON education_courses(institutionId, active, costUgx);
+CREATE TABLE IF NOT EXISTS education_contacts (
+  userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  institutionId TEXT NOT NULL REFERENCES education_institutions(id) ON DELETE CASCADE,
+  coins INTEGER NOT NULL CHECK (coins >= 0),
+  createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (userId, institutionId)
+);
+CREATE INDEX IF NOT EXISTS education_contacts_institutionId_idx ON education_contacts(institutionId);
+`);

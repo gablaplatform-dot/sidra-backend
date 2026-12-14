@@ -40,6 +40,7 @@ model User {
   guestHouseBookings GuestHouseBooking[]
   venueBookings VenueBooking[]
   venueContacts VenueContact[]
+  educationContacts EducationContact[]
   guestHousePreviews GuestHousePreview[]
   professionalContacts ProfessionalContact[]
   coinWallet CoinWallet?
@@ -149,6 +150,7 @@ model AdminInvite {
 model Provider {
   guestHouseSites    GuestHouseSite[]
   venues Venue[]
+  institutions EducationInstitution[]
   professionalProfiles ProfessionalProfile[]
   id                 String                   @id @default(cuid())
   userId             String                   @unique
@@ -1976,4 +1978,57 @@ model VenueContact {
   @@id([userId, venueId])
   @@index([venueId])
   @@map("venue_contacts")
+}
+
+model EducationInstitution {
+  id           String             @id @default(cuid())
+  providerId   String
+  name         String
+  type         String
+  address      String
+  lat          Float?
+  lng          Float?
+  info         String
+  photos       Json
+  contactPhone String?
+  contactEmail String?
+  active       Boolean            @default(true)
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+  provider     Provider           @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  courses      EducationCourse[]
+  contacts     EducationContact[]
+
+  @@index([providerId])
+  @@index([active, type, name])
+  @@map("education_institutions")
+}
+
+model EducationCourse {
+  id            String               @id @default(cuid())
+  institutionId String
+  name          String
+  description   String
+  costUgx       Int
+  duration      String?
+  active        Boolean              @default(true)
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+  institution   EducationInstitution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+
+  @@index([institutionId, active, costUgx])
+  @@map("education_courses")
+}
+
+model EducationContact {
+  userId        String
+  institutionId String
+  coins         Int
+  createdAt     DateTime             @default(now())
+  user          User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  institution   EducationInstitution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+
+  @@id([userId, institutionId])
+  @@index([institutionId])
+  @@map("education_contacts")
 }

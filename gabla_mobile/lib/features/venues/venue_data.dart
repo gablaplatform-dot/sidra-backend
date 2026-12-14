@@ -274,7 +274,11 @@ class VenueRepository {
       '$_path/sites/$id/contact',
       body: {'expectedCost': cost},
     );
-    return (phone: data['phone'] as String, spent: data['spent'] as int);
+    return (
+      phone: data['phone'] as String,
+      email: null,
+      spent: data['spent'] as int,
+    );
   }
 
   Future<List<Venue>> hostSites() async => _rows(

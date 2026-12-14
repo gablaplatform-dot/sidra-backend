@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gabla_mobile/core/theme/app_theme.dart';
 import 'package:gabla_mobile/core/theme/app_theme_style.dart';
+import 'package:gabla_mobile/features/education/education_data.dart';
 import 'package:gabla_mobile/features/guest_houses/domain/guest_house.dart';
 import 'package:gabla_mobile/features/professionals/professional_data.dart';
 import 'package:gabla_mobile/features/services/presentation/services_screen.dart';
@@ -80,6 +81,7 @@ void main() {
           stayRoot,
           professionalRoot,
           venueRoot,
+          educationRoot,
         ])
           GoRoute(
             path: path,
@@ -94,6 +96,7 @@ void main() {
       ('Guest Houses', stayRoot),
       ('Venues', venueRoot),
       ('Professionals', professionalRoot),
+      ('Education', educationRoot),
     ]) {
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
