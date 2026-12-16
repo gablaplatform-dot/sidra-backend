@@ -15,6 +15,11 @@ on:
       - "src/**"
       - "public_app/**"
   workflow_dispatch:
+    inputs:
+      seed_education_demo:
+        description: Seed the Kampala Education demo catalog on the deployed backend
+        type: boolean
+        default: false
 
 concurrency:
   group: fly-deploy-main
@@ -59,6 +64,13 @@ jobs:
         uses: superfly/flyctl-actions/setup-flyctl@master
 
       - name: Deploy To Fly
+        if: ${{ !inputs.seed_education_demo }}
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
         run: flyctl deploy --remote-only
+
+      - name: Seed Education Demo Catalog
+        if: ${{ inputs.seed_education_demo }}
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: flyctl ssh console --app sidra-api --command "node /app/scripts/seed-kampala-demo-education.mjs --live"
