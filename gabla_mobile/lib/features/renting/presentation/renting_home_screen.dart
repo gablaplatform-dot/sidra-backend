@@ -1,3 +1,4 @@
+import '../../../core/network/api_exception.dart';
 import '../../../core/theme/form_style.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -38,7 +39,7 @@ class _RentingHomeScreenState extends ConsumerState<RentingHomeScreen> {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('$e')));
+        ).showSnackBar(SnackBar(content: Text(friendlyErrorMessage(e, fallback: 'We couldn’t find your location. Check location settings and try again.'))));
       }
     } finally {
       if (mounted) setState(() => _locating = false);

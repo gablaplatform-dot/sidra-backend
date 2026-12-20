@@ -1,3 +1,4 @@
+import '../network/api_exception.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
@@ -39,7 +40,7 @@ class _MediaUploadButtonState extends ConsumerState<MediaUploadButton> {
               setState(() => _busy = true);
               final bytes = await file.readAsBytes();
               if (bytes.length > 25 * 1024 * 1024)
-                throw StateError('Choose a file smaller than 25 MB.');
+                throw UserFacingException('Choose a file smaller than 25 MB.');
               final ext = file.name.split('.').last.toLowerCase();
               final type = {
                 'jpg': 'image/jpeg',
@@ -50,9 +51,9 @@ class _MediaUploadButtonState extends ConsumerState<MediaUploadButton> {
                 'mp4': 'video/mp4',
               }[ext];
               if (type == null)
-                throw StateError('Choose a JPG, PNG, WebP, GIF or MP4 file.');
+                throw UserFacingException('Choose a JPG, PNG, WebP, GIF or MP4 file.');
               if (type.startsWith('image') && bytes.length > 12 * 1024 * 1024)
-                throw StateError('Choose an image smaller than 12 MB.');
+                throw UserFacingException('Choose an image smaller than 12 MB.');
               final api = ref.read(apiClientProvider);
               final uploaded = await api.uploadMedia(
                 bytes,
@@ -62,7 +63,7 @@ class _MediaUploadButtonState extends ConsumerState<MediaUploadButton> {
               );
               final url = uploaded['publicUrl'] as String?;
               if (url == null)
-                throw StateError('Upload did not return a public media URL.');
+                throw UserFacingException('We couldn’t confirm the upload. Please try again.');
               if (widget.registerAsset)
                 await api.post(
                   '/storage/assets',
@@ -80,7 +81,7 @@ class _MediaUploadButtonState extends ConsumerState<MediaUploadButton> {
               if (mounted)
                 ScaffoldMessenger.of(
                   context,
-                ).showSnackBar(SnackBar(content: Text('$e')));
+                ).showSnackBar(SnackBar(content: Text(friendlyErrorMessage(e, fallback: 'This file couldn’t be uploaded.'))));
             } finally {
               if (mounted) setState(() => _busy = false);
             }

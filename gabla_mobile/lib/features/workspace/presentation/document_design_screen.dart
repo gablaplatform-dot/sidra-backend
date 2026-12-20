@@ -1,3 +1,4 @@
+import '../../../core/network/api_exception.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/media/media_upload_button.dart';
@@ -129,7 +130,7 @@ class DocumentDesignScreen extends ConsumerWidget {
                   if (context.mounted)
                     ScaffoldMessenger.of(
                       context,
-                    ).showSnackBar(SnackBar(content: Text('$e')));
+                    ).showSnackBar(SnackBar(content: Text(friendlyErrorMessage(e))));
                 }
               },
             ),
@@ -265,7 +266,7 @@ class _PromotionCreateScreenState extends ConsumerState<PromotionCreateScreen> {
                     if (mounted)
                       setState(() {
                         _busy = false;
-                        _error = '$e';
+                        _error = friendlyErrorMessage(e);
                       });
                   }
                 },

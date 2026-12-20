@@ -1,3 +1,4 @@
+import '../../../core/network/api_exception.dart';
 import '../../../core/widgets/async_value_view.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -70,7 +71,7 @@ class _EventTicketCheckoutState extends ConsumerState<EventTicketCheckout> {
           );
       if (mounted) context.pushReplacement('/events/tickets/${order['id']}');
     } catch (error) {
-      if (mounted) setState(() => _error = '$error');
+      if (mounted) setState(() => _error = friendlyErrorMessage(error));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -185,7 +186,7 @@ class _EventTicketListScreenState extends ConsumerState<EventTicketListScreen> {
             error: (error, _) => Center(
               child: TextButton(
                 onPressed: () => ref.invalidate(provider),
-                child: Text('$error · Retry'),
+                child: Text(friendlyErrorMessage(error)),
               ),
             ),
             data: (data) {
@@ -283,7 +284,7 @@ class _EventTicketOrderScreenState
         _timer = Timer(const Duration(seconds: 4), _load);
       }
     } catch (error) {
-      if (mounted) setState(() => _error = '$error');
+      if (mounted) setState(() => _error = friendlyErrorMessage(error));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -402,7 +403,7 @@ class _EventDoorScreenState extends ConsumerState<EventDoorScreen> {
           );
       if (mounted) setState(() => _status = response['status'] as String);
     } catch (error) {
-      if (mounted) setState(() => _error = '$error');
+      if (mounted) setState(() => _error = friendlyErrorMessage(error));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -436,7 +437,7 @@ class _EventDoorScreenState extends ConsumerState<EventDoorScreen> {
       appBar: AppBar(title: const Text('Door check-in')),
       body: event.when(
         loading: () => const PageLoadingPlaceholder(),
-        error: (error, _) => Center(child: Text('$error')),
+        error: (error, _) => Center(child: Text(friendlyErrorMessage(error))),
         data: (post) => ListView(
           padding: const EdgeInsets.all(20),
           children: [

@@ -1,3 +1,4 @@
+import '../../../core/network/api_exception.dart';
 import '../../../core/sharing/share_links.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -901,7 +902,7 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
       if (mounted)
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('$e')));
+        ).showSnackBar(SnackBar(content: Text(friendlyErrorMessage(e))));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1406,7 +1407,7 @@ class CommunityApplicationsScreen extends ConsumerWidget {
                                       ScaffoldMessenger.of(
                                         context,
                                       ).showSnackBar(
-                                        SnackBar(content: Text('$e')),
+                                        SnackBar(content: Text(friendlyErrorMessage(e))),
                                       );
                                   }
                                 },

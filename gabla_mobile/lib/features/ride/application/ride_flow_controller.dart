@@ -30,6 +30,10 @@ class RideFlowState {
     this.error,
     this.nearbyDrivers = const [],
     this.nearbyDriversLoading = false,
+    this.nearbyDriversError,
+    this.restoring = false,
+    this.resumeError,
+    this.trackingError,
   });
 
   final RideStage stage;
@@ -42,6 +46,10 @@ class RideFlowState {
   final String? error;
   final List<NearbyDriver> nearbyDrivers;
   final bool nearbyDriversLoading;
+  final String? nearbyDriversError;
+  final bool restoring;
+  final String? resumeError;
+  final String? trackingError;
 
   RideFlowState copyWith({
     RideStage? stage,
@@ -54,6 +62,10 @@ class RideFlowState {
     Object? error = _unset,
     List<NearbyDriver>? nearbyDrivers,
     bool? nearbyDriversLoading,
+    Object? nearbyDriversError = _unset,
+    bool? restoring,
+    Object? resumeError = _unset,
+    Object? trackingError = _unset,
   }) {
     return RideFlowState(
       stage: stage ?? this.stage,
@@ -70,6 +82,16 @@ class RideFlowState {
       error: identical(error, _unset) ? this.error : error as String?,
       nearbyDrivers: nearbyDrivers ?? this.nearbyDrivers,
       nearbyDriversLoading: nearbyDriversLoading ?? this.nearbyDriversLoading,
+      nearbyDriversError: identical(nearbyDriversError, _unset)
+          ? this.nearbyDriversError
+          : nearbyDriversError as String?,
+      restoring: restoring ?? this.restoring,
+      resumeError: identical(resumeError, _unset)
+          ? this.resumeError
+          : resumeError as String?,
+      trackingError: identical(trackingError, _unset)
+          ? this.trackingError
+          : trackingError as String?,
     );
   }
 }
@@ -82,44 +104,60 @@ const _pollInterval = Duration(milliseconds: 4000);
 /// from `ActiveRideStore` on first load.
 class RideFlowController extends Notifier<RideFlowState> {
   Timer? _pollTimer;
+  bool _resumeInFlight = false;
+  bool _disposed = false;
 
   @override
   RideFlowState build() {
-    ref.onDispose(() => _pollTimer?.cancel());
-    _resumeActiveRide();
-    return const RideFlowState();
+    ref.onDispose(() {
+      _disposed = true;
+      _pollTimer?.cancel();
+    });
+    unawaited(Future.microtask(resumeActiveRide));
+    return const RideFlowState(restoring: true);
   }
 
   ActiveRideStore get _activeRideStore => ActiveRideStore();
 
-  Future<void> _resumeActiveRide() async {
-    final tripId = await _activeRideStore.get();
-    if (tripId == null) return;
+  /// A temporary network failure does not mean the ride no longer exists.
+  /// Keep its ID and require a status check before making another request.
+  Future<void> resumeActiveRide() async {
+    if (_disposed || _resumeInFlight) return;
+    _resumeInFlight = true;
+    state = state.copyWith(restoring: true, resumeError: null);
     try {
+      final tripId = await _activeRideStore.get();
+      if (tripId == null || _disposed) return;
       final trip = await ref.read(rideRepositoryProvider).fetchTrip(tripId);
+      if (_disposed) return;
       if (trip.isTerminal) {
         await _activeRideStore.clear();
         return;
       }
-      if (trip.status == 'matched' && trip.riderConfirmedAt == null) {
-        state = state.copyWith(
-          stage: RideStage.confirming,
-          trip: trip,
-          pickup: trip.pickup,
-          dropoff: trip.dropoff,
-        );
-        _startPolling(tripId);
+      state = state.copyWith(
+        stage: trip.status == 'matched' && trip.riderConfirmedAt == null
+            ? RideStage.confirming
+            : RideStage.live,
+        trip: trip,
+        pickup: trip.pickup,
+        dropoff: trip.dropoff,
+      );
+      _startPolling(tripId);
+    } catch (error) {
+      if (_disposed) return;
+      if (error is ApiException && error.code == 'TRIP_NOT_FOUND') {
+        await _activeRideStore.clear();
       } else {
         state = state.copyWith(
-          stage: RideStage.live,
-          trip: trip,
-          pickup: trip.pickup,
-          dropoff: trip.dropoff,
+          resumeError: friendlyErrorMessage(
+            error,
+            fallback: 'We couldn’t check your previous ride.',
+          ),
         );
-        _startPolling(tripId);
       }
-    } catch (_) {
-      await _activeRideStore.clear();
+    } finally {
+      _resumeInFlight = false;
+      if (!_disposed) state = state.copyWith(restoring: false);
     }
   }
 
@@ -132,7 +170,7 @@ class RideFlowController extends Notifier<RideFlowState> {
   Future<void> fetchEstimates() async {
     final pickup = state.pickup;
     final dropoff = state.dropoff;
-    if (pickup == null || dropoff == null) return;
+    if (pickup == null || dropoff == null || state.restoring || state.resumeError != null) return;
     state = state.copyWith(loading: true, error: null);
     try {
       final repo = ref.read(rideRepositoryProvider);
@@ -177,16 +215,21 @@ class RideFlowController extends Notifier<RideFlowState> {
     final pickup = state.pickup;
     final vehicleType = state.vehicleType;
     if (pickup == null || vehicleType == null) return;
-    state = state.copyWith(nearbyDriversLoading: true);
+    state = state.copyWith(nearbyDriversLoading: true, nearbyDriversError: null);
     try {
       final drivers = await ref
           .read(rideRepositoryProvider)
           .nearbyDrivers(vehicleType: vehicleType, pickup: pickup);
       state = state.copyWith(nearbyDrivers: drivers, nearbyDriversLoading: false);
-    } catch (_) {
-      // Non-fatal - the bottom list just shows "no drivers nearby right now"
-      // (empty list) rather than blocking the rest of the choosing screen.
-      state = state.copyWith(nearbyDrivers: const [], nearbyDriversLoading: false);
+    } catch (error) {
+      state = state.copyWith(
+        nearbyDrivers: const [],
+        nearbyDriversLoading: false,
+        nearbyDriversError: friendlyErrorMessage(
+          error,
+          fallback: 'We couldn’t check for drivers near you.',
+        ),
+      );
     }
   }
 
@@ -198,7 +241,7 @@ class RideFlowController extends Notifier<RideFlowState> {
     final pickup = state.pickup;
     final dropoff = state.dropoff;
     final vehicleType = state.vehicleType;
-    if (pickup == null || dropoff == null || vehicleType == null) return;
+    if (pickup == null || dropoff == null || vehicleType == null || state.restoring || state.resumeError != null) return;
     state = state.copyWith(loading: true, error: null);
     try {
       final trip = await ref
@@ -230,8 +273,8 @@ class RideFlowController extends Notifier<RideFlowState> {
       state = state.copyWith(
         loading: false,
         error: error is ApiException
-            ? error.message
-            : 'Could not request a ride. Please try again.',
+            ? (error.isTemporary ? '${error.message} Check Ride history before requesting another.' : error.message)
+            : 'We couldn’t confirm this request. Check Ride history before requesting another.',
       );
     }
   }
@@ -310,11 +353,11 @@ class RideFlowController extends Notifier<RideFlowState> {
       try {
         final trip = await ref.read(rideRepositoryProvider).fetchTrip(tripId);
         final stillRelevant =
-            state.trip?.id == tripId &&
+            !_disposed && state.trip?.id == tripId &&
             (state.stage == RideStage.live ||
                 state.stage == RideStage.confirming);
         if (!stillRelevant) return;
-        state = state.copyWith(trip: trip);
+        state = state.copyWith(trip: trip, trackingError: null);
         if (trip.isTerminal) {
           _pollTimer?.cancel();
           await _activeRideStore.clear();
@@ -328,9 +371,13 @@ class RideFlowController extends Notifier<RideFlowState> {
           }
         }
       } catch (_) {
-        // A transient failure here shouldn't drop the rider out of the live
-        // screen - the next tick just tries again, same as the web app
-        // silently stopping rather than force-redirecting on a 401.
+        if (!_disposed &&
+            state.trip?.id == tripId &&
+            (state.stage == RideStage.live || state.stage == RideStage.confirming)) {
+          state = state.copyWith(
+            trackingError: 'Showing the last update. We’ll refresh when we reconnect.',
+          );
+        }
       }
     });
   }

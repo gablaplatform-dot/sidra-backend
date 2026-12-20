@@ -1,3 +1,4 @@
+import '../../../core/network/api_exception.dart';
 import '../../../core/widgets/async_value_view.dart';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
@@ -73,7 +74,7 @@ class _MyOrdersScreenState extends ConsumerState<MyOrdersScreen> {
                 loading: () => const CommerceLoading(),
                 error: (e, _) => CommerceEmpty(
                   title: 'Couldn’t load your orders',
-                  message: '$e',
+                  message: friendlyErrorMessage(e),
                   action: 'Try again',
                   onAction: () => ref.invalidate(myOrdersProvider),
                 ),
@@ -397,7 +398,7 @@ class _OrderPdfScreenState extends ConsumerState<OrderPdfScreen> {
         if (snapshot.hasError)
           return CommerceEmpty(
             title: 'Couldn’t open this document',
-            message: '${snapshot.error}',
+            message: friendlyErrorMessage(snapshot.error),
             action: 'Try again',
             onAction: () => setState(_load),
           );

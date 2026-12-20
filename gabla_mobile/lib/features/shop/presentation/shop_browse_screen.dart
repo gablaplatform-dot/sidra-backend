@@ -1,3 +1,4 @@
+import '../../../core/network/api_exception.dart';
 import '../../../core/widgets/page_band.dart';
 import '../../settings/application/theme_controller.dart';
 import 'package:flutter/services.dart';
@@ -737,7 +738,7 @@ class _ShopBrowseScreenState extends ConsumerState<ShopBrowseScreen> {
                   loading: () => const CommerceLoading(),
                   error: (e, _) => CommerceEmpty(
                     title: 'Couldn’t load these finds',
-                    message: e.toString(),
+                    message: friendlyErrorMessage(e),
                     action: 'Try again',
                     onAction: () =>
                         ref.invalidate(browseResultsProvider(effective)),

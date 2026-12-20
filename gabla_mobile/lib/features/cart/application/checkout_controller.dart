@@ -1,3 +1,4 @@
+import '../../../core/network/api_exception.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../orders/application/order_providers.dart';
@@ -67,7 +68,7 @@ class CheckoutController
           }
       } catch (error) {
         failed.add(group.providerName);
-        reasons[group.providerName] = error.toString();
+        reasons[group.providerName] = friendlyErrorMessage(error, fallback: 'We couldn’t confirm this order. Check My Orders before trying again.');
       }
     }
 

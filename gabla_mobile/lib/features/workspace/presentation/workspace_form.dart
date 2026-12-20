@@ -1,3 +1,4 @@
+import '../../../core/network/api_exception.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/form_style.dart';
@@ -198,7 +199,7 @@ class _WorkspaceFormState extends State<WorkspaceForm> {
                       if (mounted)
                         setState(() {
                           _busy = false;
-                          _error = '$e';
+                          _error = friendlyErrorMessage(e, fallback: 'We couldn’t save your changes.');
                         });
                     }
                   },

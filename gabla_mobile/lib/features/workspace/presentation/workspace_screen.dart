@@ -1,3 +1,4 @@
+import '../../../core/network/api_exception.dart';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -82,7 +83,7 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
       if (mounted)
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('$e')));
+        ).showSnackBar(SnackBar(content: Text(friendlyErrorMessage(e))));
     }
   }
 
@@ -501,7 +502,7 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
                               if (sheet.mounted)
                                 update(() {
                                   busy = false;
-                                  error = '$e';
+                                  error = friendlyErrorMessage(e);
                                 });
                             }
                           },
@@ -518,7 +519,7 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
       if (mounted)
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('$e')));
+        ).showSnackBar(SnackBar(content: Text(friendlyErrorMessage(e))));
     }
   }
 
@@ -551,7 +552,7 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
               ],
               save: (v) async {
                 if ((v['amount'] as num? ?? 0) <= 0)
-                  throw StateError('Enter an amount greater than zero.');
+                  throw const UserFacingException('Enter an amount greater than zero.');
                 await ref
                     .read(apiClientProvider)
                     .post('/payments/withdrawals', body: v);
@@ -1066,7 +1067,7 @@ class _WorkspacePdfScreenState extends ConsumerState<WorkspacePdfScreen> {
       builder: (context, s) => s.hasError
           ? CommerceEmpty(
               title: 'Could not open this document',
-              message: '${s.error}',
+              message: friendlyErrorMessage(s.error),
               action: 'Retry',
               onAction: () => setState(_load),
             )

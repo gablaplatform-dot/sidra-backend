@@ -1,4 +1,6 @@
+import '../../../core/network/api_exception.dart';
 import '../../../core/widgets/async_value_view.dart';
+import '../../../core/widgets/recovery_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -57,7 +59,7 @@ class _RideScreenState extends ConsumerState<RideScreen> {
       if (mounted)
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('$e')));
+        ).showSnackBar(SnackBar(content: Text(friendlyErrorMessage(e, fallback: 'We couldn’t find your location. Set your pickup manually or check location settings.'))));
     } finally {
       if (mounted) setState(() => _locating = false);
     }
@@ -91,16 +93,16 @@ class _RideScreenState extends ConsumerState<RideScreen> {
     final driver = s.trip?.driver;
     final titles = switch (s.stage) {
       RideStage.setup => (
-        'Where to\nnext?',
-        'Request a car, from drivers near you.',
+        'Where are you\ngoing?',
+        'Choose a pickup and destination to see your fare.',
       ),
       RideStage.choosing => (
-        'Your route.\nYour ride.',
-        'Compare real fares, then choose how you move.',
+        'Review your\nride',
+        'Check your route and estimated fare before you request.',
       ),
       RideStage.confirming => (
-        'Meet your\ndriver.',
-        'Review the match before confirming your journey.',
+        'Review your\ndriver',
+        'Confirm the ride to send the request to this driver.',
       ),
       RideStage.live => (
         s.trip != null ? rideStatusLabel(s.trip!) : 'Finding your ride',
@@ -149,7 +151,7 @@ class _RideScreenState extends ConsumerState<RideScreen> {
           borderRadius: BorderRadius.circular(24),
           child: const Padding(
             padding: EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            child: Text('Get Ride', style: TextStyle(fontSize: 16)),
+            child: Text('Book a ride', style: TextStyle(fontSize: 16)),
           ),
         ),
         actions: [
@@ -314,12 +316,36 @@ class _RideScreenState extends ConsumerState<RideScreen> {
                                 RideStage.live => _live(s),
                               },
                             ),
+                            if (s.restoring)
+                              const Padding(
+                                padding: EdgeInsets.only(top: 12),
+                                child: Text('Checking your previous ride…'),
+                              ),
+                            if (s.resumeError != null)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 12),
+                                child: RecoveryNotice(
+                                  title: 'Couldn’t check your previous ride',
+                                  message: s.resumeError!,
+                                  onRetry: flow.resumeActiveRide,
+                                  actionLabel: 'Check again',
+                                ),
+                              ),
+                            if (s.trackingError != null)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 12),
+                                child: RecoveryNotice(
+                                  title: 'Live updates paused',
+                                  message: s.trackingError!,
+                                  icon: Icons.sync_problem_rounded,
+                                ),
+                              ),
                             if (s.error != null)
                               Padding(
                                 padding: const EdgeInsets.only(top: 12),
-                                child: Text(
-                                  s.error!,
-                                  style: TextStyle(color: c.error),
+                                child: RecoveryNotice(
+                                  title: 'Couldn’t complete this step',
+                                  message: s.error!,
                                 ),
                               ),
                           ],
@@ -430,7 +456,7 @@ class _RideScreenState extends ConsumerState<RideScreen> {
   ) => switch (s.stage) {
     RideStage.setup => (
       label: 'See fares',
-      onPressed: s.loading || s.pickup == null || s.dropoff == null
+      onPressed: s.loading || s.restoring || s.resumeError != null || s.pickup == null || s.dropoff == null
           ? null
           : flow.fetchEstimates,
       loading: s.loading,
@@ -490,13 +516,26 @@ class _RideScreenState extends ConsumerState<RideScreen> {
         else
           ...options,
         const SizedBox(height: 24),
+        Row(
+          children: [
+            const Icon(Icons.payments_outlined, size: 18),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Payment: Cash',
+                style: Theme.of(context).textTheme.labelLarge,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
         Text(
           'Drivers near you',
           style: Theme.of(context).textTheme.titleMedium,
         ),
         const SizedBox(height: 4),
         Text(
-          'Tap a driver to request them directly.',
+          'Tap a driver to request them directly. Payment is cash.',
           style: TextStyle(
             fontSize: 12,
             color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -513,6 +552,12 @@ class _RideScreenState extends ConsumerState<RideScreen> {
                 child: CircularProgressIndicator(strokeWidth: 2),
               ),
             ),
+          )
+        else if (s.nearbyDriversError != null)
+          RecoveryNotice(
+            title: 'Couldn’t check for drivers',
+            message: s.nearbyDriversError!,
+            onRetry: flow.loadNearbyDrivers,
           )
         else if (s.nearbyDrivers.isEmpty)
           Padding(

@@ -1,3 +1,4 @@
+import '../../../core/network/api_exception.dart';
 import '../../../core/theme/form_style.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -105,7 +106,7 @@ class _PaymentSheetState extends ConsumerState<PaymentSheet> {
       _polls = 0;
       _schedule();
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = friendlyErrorMessage(e, fallback: 'We couldn’t confirm the payment request. Check its status before trying again.'));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

@@ -1,3 +1,4 @@
+import '../../../core/network/api_exception.dart';
 import 'provider_engagement_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -91,7 +92,7 @@ class _ProviderDetailScreenState extends ConsumerState<ProviderDetailScreen> {
         appBar: const CommerceAppBar(title: 'Storefront'),
         body: CommerceEmpty(
           title: 'Couldn’t load this shop',
-          message: error.toString(),
+          message: friendlyErrorMessage(error),
           action: 'Try again',
           onAction: () =>
               ref.invalidate(providerDetailProvider(widget.providerId)),

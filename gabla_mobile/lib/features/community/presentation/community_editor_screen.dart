@@ -1,3 +1,4 @@
+import '../../../core/network/api_exception.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -352,7 +353,7 @@ class _EditorState extends ConsumerState<CommunityEditorScreen> {
         );
       }
     } catch (e) {
-      if (mounted) setState(() => error = '$e');
+      if (mounted) setState(() => error = friendlyErrorMessage(e, fallback: 'We couldn’t save your post.'));
     } finally {
       if (mounted) setState(() => busy = false);
     }

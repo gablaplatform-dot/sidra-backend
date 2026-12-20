@@ -1,3 +1,4 @@
+import '../../../core/network/api_exception.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -349,7 +350,7 @@ class _BusOnboardingScreenState extends ConsumerState<BusOnboardingScreen> {
                             if (mounted)
                               setState(() {
                                 _busy = false;
-                                _error = '$e';
+                                _error = friendlyErrorMessage(e);
                               });
                           }
                         },
