@@ -838,14 +838,21 @@ class CommunityPostCard extends StatelessWidget {
                     color: c.onPrimaryContainer,
                   ),
                 ),
-                const Spacer(),
-                Chip(
-                  label: Text(
-                    worker
-                        ? 'Available for work'
-                        : post['jobType'] == 'task'
-                        ? 'Paid task'
-                        : 'Vacancy',
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: Chip(
+                      label: Text(
+                        worker
+                            ? 'Available for work'
+                            : post['jobType'] == 'task'
+                            ? 'Paid task'
+                            : 'Vacancy',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                   ),
                 ),
               ],

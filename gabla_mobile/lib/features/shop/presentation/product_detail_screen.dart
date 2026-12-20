@@ -71,7 +71,8 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
     final tree =
         ref.watch(p?.type == 'service' ? serviceTreeProvider : productTreeProvider).valueOrNull ??
         [];
-    if (fetched.isLoading && p?.isRental != true) {
+    // Keep a tapped card’s preview visible while its details load.
+    if (fetched.isLoading && p == null) {
       return const ListingDetailShimmer();
     }
     if (p == null) {
