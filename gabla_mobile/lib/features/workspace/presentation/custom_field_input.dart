@@ -6,10 +6,12 @@ class CustomFieldInput extends StatelessWidget {
     required this.field,
     required this.value,
     required this.onChanged,
+    this.showOptionsAsChips = false,
   });
   final Map<String, dynamic> field;
   final dynamic value;
   final ValueChanged<dynamic> onChanged;
+  final bool showOptionsAsChips;
   @override
   Widget build(BuildContext context) {
     final label = '${field['label'] ?? field['key']}',
@@ -52,6 +54,39 @@ class CustomFieldInput extends StatelessWidget {
                         next.remove(option);
                       }
                       onChanged(next.toList());
+                    },
+                  ),
+              ],
+            ),
+            if (state.hasError)
+              Text(
+                state.errorText!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+          ],
+        ),
+      );
+    }
+    if (showOptionsAsChips && options.isNotEmpty) {
+      return FormField<String>(
+        initialValue: options.contains(value) ? value : null,
+        validator: (v) => required && v == null ? 'Choose $label.' : null,
+        builder: (state) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(required ? '$label *' : label),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                for (final option in options)
+                  ChoiceChip(
+                    label: Text(option),
+                    selected: state.value == option,
+                    onSelected: (_) {
+                      state.didChange(option);
+                      onChanged(option);
                     },
                   ),
               ],

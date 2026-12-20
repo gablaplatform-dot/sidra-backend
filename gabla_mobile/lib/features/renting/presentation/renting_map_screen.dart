@@ -247,13 +247,15 @@ class _RentingMapScreenState extends ConsumerState<RentingMapScreen> {
                           color: Colors.white,
                           elevation: 4,
                           shadowColor: Colors.black26,
-                          borderRadius: BorderRadius.circular(999),
+                          borderRadius: BorderRadius.circular(8),
                           child: TextField(
                             controller: _query,
                             textInputAction: TextInputAction.search,
                             decoration: const InputDecoration(
                               isDense: true,
                               border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
                               contentPadding: EdgeInsets.symmetric(horizontal: 18, vertical: 14),
                               prefixIcon: Icon(Icons.search, size: 20, color: RentingColors.accent),
                               hintText: 'Search Ntinda, Kisaasi...',

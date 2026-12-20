@@ -13,7 +13,6 @@ android/local.properties
 android/app/debug
 android/app/profile
 android/app/release
-android/gradle.properties
 *.jks
 *.keystore
 

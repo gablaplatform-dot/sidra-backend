@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/widgets/async_value_view.dart';
+import '../../../core/widgets/form_wizard.dart';
+import '../../../core/theme/form_style.dart';
 import '../../shop/presentation/commerce_widgets.dart';
 import '../../workspace/presentation/workspace_form.dart';
 import '../../categories/application/category_providers.dart';
@@ -127,6 +129,21 @@ class _OnboardingBodyState extends ConsumerState<_OnboardingBody> {
   late final _country = TextEditingController(
     text: widget.invite.location.country ?? '',
   );
+  static const _profileSteps = [
+    (
+      'About your business',
+      'Add your business name, description and category.',
+    ),
+    (
+      'How can customers reach you?',
+      'Add the contact details for your business.',
+    ),
+    (
+      'Where is your business?',
+      'Enter your address or choose the location on the map.',
+    ),
+  ];
+  int _profileStep = 0;
   String? _categoryId;
   Map<String, dynamic>? _geo;
 
@@ -174,68 +191,66 @@ class _OnboardingBodyState extends ConsumerState<_OnboardingBody> {
 
   Widget _buildForm(BuildContext context, ProviderOnboardingState state) {
     final categories = ref.watch(directoryCategoriesProvider);
+    final (title, description) = _profileSteps[_profileStep];
+    final isLast = _profileStep == _profileSteps.length - 1;
 
     Widget field(
       String label,
       TextEditingController controller,
       String lockKey,
     ) {
-      if (widget.invite.isLocked(lockKey)) {
-        return Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  label,
-                  style: TextStyle(color: Colors.grey.shade600),
-                ),
-              ),
-              Text(controller.text.isEmpty ? '—' : controller.text),
-            ],
-          ),
-        );
-      }
+      final locked = widget.invite.isLocked(lockKey);
       return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: TextField(
-          controller: controller,
-          decoration: InputDecoration(labelText: label),
+        padding: const EdgeInsets.only(bottom: 16),
+        child: GablaFormLabel(
+          label: label,
+          child: locked
+              ? InputDecorator(
+                  decoration: const InputDecoration(
+                    suffixIcon: Tooltip(
+                      message: 'Set by Gabla',
+                      child: Icon(Icons.lock_outline, size: 18),
+                    ),
+                  ),
+                  child: Text(controller.text.isEmpty ? '—' : controller.text),
+                )
+              : TextField(controller: controller, enabled: !state.loading),
         ),
       );
     }
 
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Text('Business', style: Theme.of(context).textTheme.titleSmall),
+    final fields = switch (_profileStep) {
+      0 => [
         field('Business name', _businessName, 'businessName'),
         field('Description', _description, 'description'),
-        const SizedBox(height: 16),
-        Text('Category', style: Theme.of(context).textTheme.titleSmall),
-        const SizedBox(height: 8),
-        categories.when(
-          data: (items) => DropdownButtonFormField<String>(
-            initialValue: items.any((c) => c.id == _categoryId)
-                ? _categoryId
-                : null,
-            items: items
-                .map((c) => DropdownMenuItem(value: c.id, child: Text(c.name)))
-                .toList(),
-            onChanged: (value) => setState(() => _categoryId = value),
-            decoration: const InputDecoration(labelText: 'Category'),
+        GablaFormLabel(
+          label: 'Category',
+          child: categories.when(
+            data: (items) => DropdownButtonFormField<String>(
+              initialValue: items.any((c) => c.id == _categoryId)
+                  ? _categoryId
+                  : null,
+              items: items
+                  .map(
+                    (c) => DropdownMenuItem(value: c.id, child: Text(c.name)),
+                  )
+                  .toList(),
+              onChanged: (value) => setState(() => _categoryId = value),
+              isExpanded: true,
+              decoration: const InputDecoration(),
+            ),
+            loading: () => const LinearProgressIndicator(),
+            error: (_, _) => const Text('Could not load categories.'),
           ),
-          loading: () => const LinearProgressIndicator(),
-          error: (_, _) => const Text('Could not load categories.'),
         ),
-        const SizedBox(height: 16),
-        Text('Contact', style: Theme.of(context).textTheme.titleSmall),
+      ],
+      1 => [
         field('Email', _email, 'contact.email'),
         field('Phone', _phone, 'contact.phone'),
         field('WhatsApp', _whatsapp, 'contact.whatsapp'),
         field('Website', _website, 'contact.website'),
-        const SizedBox(height: 16),
-        Text('Location', style: Theme.of(context).textTheme.titleSmall),
+      ],
+      _ => [
         field('Address', _address, 'location.address'),
         if (!widget.invite.isLocked('location.address') &&
             !widget.invite.isLocked('location.geo'))
@@ -260,95 +275,73 @@ class _OnboardingBodyState extends ConsumerState<_OnboardingBody> {
         field('City', _city, 'location.city'),
         field('Region', _region, 'location.region'),
         field('Country', _country, 'location.country'),
-        const SizedBox(height: 20),
-        if (state.error != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(
-              state.error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
-          ),
-        ElevatedButton(
-          onPressed: state.loading
-              ? null
-              : () => ref
-                    .read(providerOnboardingControllerProvider.notifier)
-                    .submitProfile(
-                      token: widget.token,
-                      businessName: _businessName.text.trim(),
-                      description: _description.text.trim(),
-                      contact: ProviderContactInfo(
-                        email: _email.text.trim(),
-                        phone: _phone.text.trim(),
-                        whatsapp: _whatsapp.text.trim(),
-                        website: _website.text.trim(),
-                      ),
-                      location: ProviderLocationInfo(
-                        address: _address.text.trim(),
-                        geo: _geo,
-                        city: _city.text.trim(),
-                        region: _region.text.trim(),
-                        country: _country.text.trim(),
-                      ),
-                      categoryId: _categoryId,
-                    ),
-          child: state.loading
-              ? const SizedBox(
-                  height: 18,
-                  width: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Text('Save and continue'),
-        ),
       ],
+    };
+    return FormWizard(
+      step: _profileStep,
+      totalSteps: _profileSteps.length + 1,
+      title: title,
+      description: description,
+      children: fields,
+      busy: state.loading,
+      error: isLast ? state.error : null,
+      actionLabel: state.loading
+          ? 'Saving…'
+          : isLast
+          ? 'Save and continue'
+          : 'Next',
+      onBack: _profileStep == 0 ? null : () => _goToStep(_profileStep - 1),
+      onNext: () {
+        if (!isLast) {
+          _goToStep(_profileStep + 1);
+          return;
+        }
+        FocusManager.instance.primaryFocus?.unfocus();
+        ref
+            .read(providerOnboardingControllerProvider.notifier)
+            .submitProfile(
+              token: widget.token,
+              businessName: _businessName.text.trim(),
+              description: _description.text.trim(),
+              contact: ProviderContactInfo(
+                email: _email.text.trim(),
+                phone: _phone.text.trim(),
+                whatsapp: _whatsapp.text.trim(),
+                website: _website.text.trim(),
+              ),
+              location: ProviderLocationInfo(
+                address: _address.text.trim(),
+                geo: _geo,
+                city: _city.text.trim(),
+                region: _region.text.trim(),
+                country: _country.text.trim(),
+              ),
+              categoryId: _categoryId,
+            );
+      },
     );
   }
 
+  void _goToStep(int step) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _profileStep = step);
+  }
+
   Widget _buildLinkGoogle(BuildContext context, ProviderOnboardingState state) {
-    return Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            Icons.storefront,
-            size: 48,
-            color: Theme.of(context).colorScheme.primary,
-          ),
-          const SizedBox(height: 16),
-          Text(
-            widget.invite.alreadyRegistered
-                ? 'This invitation was already completed. Sign in with Google to continue.'
-                : 'Your profile is ready. Sign in with Google to activate your provider account.',
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 20),
-          if (state.error != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Text(
-                state.error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            ),
-          ElevatedButton.icon(
-            icon: state.loading
-                ? const SizedBox(
-                    height: 16,
-                    width: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.login),
-            label: const Text('Continue with Google'),
-            onPressed: state.loading
-                ? null
-                : () => ref
-                      .read(providerOnboardingControllerProvider.notifier)
-                      .linkGoogleAccount(widget.token),
-          ),
-        ],
-      ),
+    return FormWizard(
+      step: _profileSteps.length,
+      totalSteps: _profileSteps.length + 1,
+      title: 'Connect your Google account',
+      description: widget.invite.alreadyRegistered
+          ? 'This invitation was already completed. Sign in with Google to continue.'
+          : 'Your profile is ready. Sign in with Google to activate your provider account.',
+      children: const [],
+      busy: state.loading,
+      error: state.error,
+      actionLabel: state.loading ? 'Connecting…' : 'Continue with Google',
+      onNext: () => ref
+          .read(providerOnboardingControllerProvider.notifier)
+          .linkGoogleAccount(widget.token),
     );
   }
 

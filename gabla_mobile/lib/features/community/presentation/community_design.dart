@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_theme_style.dart';
 import '../../../core/theme/font_group.dart';
+import '../../../core/theme/form_style.dart';
 
 // Reference-to-layout mapping is recorded in docs/COMMUNITY_DESIGN_REFERENCES.md.
 // Explicit local shapes keep the app-wide Orbit capsule style out of forms.
@@ -12,42 +13,9 @@ double communityRadius(AppThemeStyle style) => switch (style) {
   AppThemeStyle.discover => 10,
 };
 ThemeData communityTheme(ThemeData base, AppThemeStyle style) {
+  if (GablaFormSurface.activeIn(base)) return base;
   final c = base.colorScheme, r = communityRadius(style);
-  final line = OutlineInputBorder(
-    borderRadius: BorderRadius.circular(r),
-    borderSide: BorderSide(color: c.outlineVariant),
-  );
-  final editorial = style == AppThemeStyle.editorial;
   return base.copyWith(
-    inputDecorationTheme: InputDecorationTheme(
-      isDense: true,
-      filled: !editorial,
-      fillColor: style == AppThemeStyle.cinematic
-          ? c.surfaceContainerHigh
-          : c.surface,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
-      border: editorial
-          ? UnderlineInputBorder(
-              borderSide: BorderSide(color: c.outlineVariant),
-            )
-          : line,
-      enabledBorder: editorial
-          ? UnderlineInputBorder(
-              borderSide: BorderSide(color: c.outlineVariant),
-            )
-          : line,
-      focusedBorder: editorial
-          ? UnderlineInputBorder(
-              borderSide: BorderSide(color: c.primary, width: 1.5),
-            )
-          : line.copyWith(borderSide: BorderSide(color: c.primary, width: 1.5)),
-      errorBorder: line.copyWith(borderSide: BorderSide(color: c.error)),
-      focusedErrorBorder: line.copyWith(
-        borderSide: BorderSide(color: c.error, width: 1.5),
-      ),
-      hintStyle: base.textTheme.bodyMedium?.copyWith(color: c.onSurfaceVariant),
-      errorMaxLines: 3,
-    ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         minimumSize: const Size(48, 48),

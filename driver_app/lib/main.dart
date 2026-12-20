@@ -132,11 +132,17 @@ class _AppGateState extends State<AppGate> {
           },
         );
       case GateState.approved:
-        return HomeShell(api: api, driver: _driver!, userName: _userName, onLogout: () async {
-          await push.unregisterCurrentToken();
-          await session.clear();
-          _evaluate();
-        });
+        return HomeShell(
+          api: api,
+          driver: _driver!,
+          userName: _userName,
+          onRefresh: _evaluate,
+          onLogout: () async {
+            await push.unregisterCurrentToken();
+            await session.clear();
+            _evaluate();
+          },
+        );
       case GateState.error:
         return Scaffold(
           body: SafeArea(

@@ -30,7 +30,7 @@ const destinations = [
   (
     'Get a ride',
     'Your city. Your next stop.',
-    Icons.two_wheeler_outlined,
+    Icons.directions_car_filled_outlined,
     '/ride',
   ),
   ('Jobs', 'Your next opportunity starts here.', Icons.work_outline, '/jobs'),

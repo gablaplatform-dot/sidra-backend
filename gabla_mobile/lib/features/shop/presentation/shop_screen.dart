@@ -446,18 +446,6 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
                                 horizontal: 18,
                                 vertical: 16,
                               ),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(22),
-                                borderSide: BorderSide.none,
-                              ),
-                              enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(22),
-                                borderSide: BorderSide.none,
-                              ),
-                              focusedBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(22),
-                                borderSide: BorderSide(color: c.primary, width: 1.5),
-                              ),
                             ),
                           ),
                         ),

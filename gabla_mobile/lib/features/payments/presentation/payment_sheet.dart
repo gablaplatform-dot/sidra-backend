@@ -1,3 +1,4 @@
+import '../../../core/theme/form_style.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,11 +19,15 @@ Future<bool?> showCommercePayment(
   isScrollControlled: true,
   useSafeArea: true,
   showDragHandle: true,
-  builder: (_) => PaymentSheet(
-    endpoint: endpoint,
-    amount: amount,
-    title: title,
-    providerId: providerId,
+  backgroundColor: GablaFormSurface.paper,
+  shape: GablaFormSurface.sheetShape,
+  builder: (_) => GablaFormSurface(
+    child: PaymentSheet(
+      endpoint: endpoint,
+      amount: amount,
+      title: title,
+      providerId: providerId,
+    ),
   ),
 );
 

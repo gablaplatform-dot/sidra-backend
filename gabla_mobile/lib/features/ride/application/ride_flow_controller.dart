@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/network/api_exception.dart';
+import '../domain/nearby_driver.dart';
 import '../domain/ride_estimate.dart';
 import '../domain/ride_location.dart';
 import '../domain/ride_trip.dart';
@@ -26,6 +28,8 @@ class RideFlowState {
     this.trip,
     this.loading = false,
     this.error,
+    this.nearbyDrivers = const [],
+    this.nearbyDriversLoading = false,
   });
 
   final RideStage stage;
@@ -36,6 +40,8 @@ class RideFlowState {
   final RideTrip? trip;
   final bool loading;
   final String? error;
+  final List<NearbyDriver> nearbyDrivers;
+  final bool nearbyDriversLoading;
 
   RideFlowState copyWith({
     RideStage? stage,
@@ -46,6 +52,8 @@ class RideFlowState {
     Object? trip = _unset,
     bool? loading,
     Object? error = _unset,
+    List<NearbyDriver>? nearbyDrivers,
+    bool? nearbyDriversLoading,
   }) {
     return RideFlowState(
       stage: stage ?? this.stage,
@@ -60,6 +68,8 @@ class RideFlowState {
       trip: identical(trip, _unset) ? this.trip : trip as RideTrip?,
       loading: loading ?? this.loading,
       error: identical(error, _unset) ? this.error : error as String?,
+      nearbyDrivers: nearbyDrivers ?? this.nearbyDrivers,
+      nearbyDriversLoading: nearbyDriversLoading ?? this.nearbyDriversLoading,
     );
   }
 }
@@ -91,13 +101,14 @@ class RideFlowController extends Notifier<RideFlowState> {
         await _activeRideStore.clear();
         return;
       }
-      if (trip.status == 'matched') {
+      if (trip.status == 'matched' && trip.riderConfirmedAt == null) {
         state = state.copyWith(
           stage: RideStage.confirming,
           trip: trip,
           pickup: trip.pickup,
           dropoff: trip.dropoff,
         );
+        _startPolling(tripId);
       } else {
         state = state.copyWith(
           stage: RideStage.live,
@@ -139,10 +150,13 @@ class RideFlowController extends Notifier<RideFlowState> {
         vehicleType: estimates.keys.first,
         loading: false,
       );
+      await loadNearbyDrivers();
     } catch (error) {
       state = state.copyWith(
         loading: false,
-        error: 'Could not get a fare estimate. Please try again.',
+        error: error is ApiException
+            ? error.message
+            : 'Could not get a fare estimate. Please try again.',
       );
     }
   }
@@ -150,12 +164,36 @@ class RideFlowController extends Notifier<RideFlowState> {
   void editRoute() =>
       state = state.copyWith(stage: RideStage.setup, error: null);
 
-  void selectVehicle(String vehicleType) =>
-      state = state.copyWith(vehicleType: vehicleType);
+  void selectVehicle(String vehicleType) {
+    state = state.copyWith(vehicleType: vehicleType);
+    loadNearbyDrivers();
+  }
+
+  /// The drivers the rider can browse and pick from on the choosing screen's
+  /// map and bottom list - refreshed whenever the pickup or vehicle type
+  /// changes, not on a timer, since this is a one-time browse-and-pick list
+  /// rather than a live-tracking view.
+  Future<void> loadNearbyDrivers() async {
+    final pickup = state.pickup;
+    final vehicleType = state.vehicleType;
+    if (pickup == null || vehicleType == null) return;
+    state = state.copyWith(nearbyDriversLoading: true);
+    try {
+      final drivers = await ref
+          .read(rideRepositoryProvider)
+          .nearbyDrivers(vehicleType: vehicleType, pickup: pickup);
+      state = state.copyWith(nearbyDrivers: drivers, nearbyDriversLoading: false);
+    } catch (_) {
+      // Non-fatal - the bottom list just shows "no drivers nearby right now"
+      // (empty list) rather than blocking the rest of the choosing screen.
+      state = state.copyWith(nearbyDrivers: const [], nearbyDriversLoading: false);
+    }
+  }
 
   Future<void> requestRide({
     required String paymentMethod,
     String? phone,
+    String? preferredDriverId,
   }) async {
     final pickup = state.pickup;
     final dropoff = state.dropoff;
@@ -171,6 +209,7 @@ class RideFlowController extends Notifier<RideFlowState> {
             dropoff: dropoff,
             paymentMethod: paymentMethod,
             phone: phone,
+            preferredDriverId: preferredDriverId,
           );
       await _activeRideStore.set(trip.id);
       if (trip.status == 'no_drivers_found') {
@@ -185,11 +224,14 @@ class RideFlowController extends Notifier<RideFlowState> {
           trip: trip,
           loading: false,
         );
+        _startPolling(trip.id);
       }
     } catch (error) {
       state = state.copyWith(
         loading: false,
-        error: 'Could not request a ride. Please try again.',
+        error: error is ApiException
+            ? error.message
+            : 'Could not request a ride. Please try again.',
       );
     }
   }
@@ -213,7 +255,9 @@ class RideFlowController extends Notifier<RideFlowState> {
     } catch (error) {
       state = state.copyWith(
         loading: false,
-        error: 'Could not confirm this ride. Please try again.',
+        error: error is ApiException
+            ? error.message
+            : 'Could not confirm this ride. Please try again.',
       );
     }
   }
@@ -227,10 +271,35 @@ class RideFlowController extends Notifier<RideFlowState> {
       _pollTimer?.cancel();
       await _activeRideStore.clear();
       state = const RideFlowState();
-    } catch (_) {
+    } catch (error) {
       state = state.copyWith(
         loading: false,
-        error: 'Could not cancel this ride. Please try again.',
+        error: error is ApiException
+            ? error.message
+            : 'Could not cancel this ride. Please try again.',
+      );
+    }
+  }
+
+  /// Backs out of reviewing a match to the vehicle list, keeping the route
+  /// and fare estimates so the rider doesn't have to redo the search - just
+  /// cancels the pending match first so it doesn't linger server-side.
+  Future<void> backToChoosing() async {
+    final trip = state.trip;
+    state = state.copyWith(loading: true, error: null);
+    try {
+      if (trip != null && trip.isCancellable) {
+        await ref.read(rideRepositoryProvider).cancelTrip(trip.id);
+      }
+      _pollTimer?.cancel();
+      await _activeRideStore.clear();
+      state = state.copyWith(stage: RideStage.choosing, trip: null, loading: false);
+    } catch (error) {
+      state = state.copyWith(
+        loading: false,
+        error: error is ApiException
+            ? error.message
+            : 'Could not go back. Please try again.',
       );
     }
   }
@@ -240,11 +309,23 @@ class RideFlowController extends Notifier<RideFlowState> {
     _pollTimer = Timer.periodic(_pollInterval, (_) async {
       try {
         final trip = await ref.read(rideRepositoryProvider).fetchTrip(tripId);
-        if (state.trip?.id != tripId || state.stage != RideStage.live) return;
+        final stillRelevant =
+            state.trip?.id == tripId &&
+            (state.stage == RideStage.live ||
+                state.stage == RideStage.confirming);
+        if (!stillRelevant) return;
         state = state.copyWith(trip: trip);
         if (trip.isTerminal) {
           _pollTimer?.cancel();
           await _activeRideStore.clear();
+          // The rider may still be reviewing the match when the backend
+          // auto-cancels it (expired unconfirmed match, driver reassignment
+          // exhausted, etc) - move to the live/terminal view instead of
+          // leaving a stale Confirm/Cancel pair that will just reject with
+          // "trip can no longer be cancelled".
+          if (state.stage == RideStage.confirming) {
+            state = state.copyWith(stage: RideStage.live);
+          }
         }
       } catch (_) {
         // A transient failure here shouldn't drop the rider out of the live

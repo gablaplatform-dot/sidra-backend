@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme.dart';
 import '../services/api_client.dart';
+import 'vehicle_model_picker.dart';
 
 class ProfileTab extends StatefulWidget {
   final ApiClient api;
@@ -19,6 +20,11 @@ class _ProfileTabState extends State<ProfileTab> {
   late final _plateCtrl = TextEditingController(text: widget.driver['licensePlate'] as String? ?? '');
   bool _saving = false;
   String? _message;
+
+  Future<void> _pickModel() async {
+    final picked = await pickVehicleModel(context, widget.api, initial: _modelCtrl.text);
+    if (picked != null) setState(() => _modelCtrl.text = picked);
+  }
 
   Future<void> _save() async {
     setState(() {
@@ -52,10 +58,15 @@ class _ProfileTabState extends State<ProfileTab> {
                 CircleAvatar(
                   radius: 36,
                   backgroundColor: GablaColors.navy,
-                  child: Text(
-                    (widget.userName ?? 'D').substring(0, 1).toUpperCase(),
-                    style: const TextStyle(color: GablaColors.gold, fontSize: 26, fontWeight: FontWeight.w900),
-                  ),
+                  foregroundImage: driver['userAvatarUrl'] != null
+                      ? NetworkImage(driver['userAvatarUrl'] as String)
+                      : null,
+                  child: driver['userAvatarUrl'] == null
+                      ? Text(
+                          (widget.userName ?? 'D').substring(0, 1).toUpperCase(),
+                          style: const TextStyle(color: GablaColors.gold, fontSize: 26, fontWeight: FontWeight.w900),
+                        )
+                      : null,
                 ),
                 const SizedBox(height: 12),
                 Text(widget.userName ?? 'Driver', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: GablaColors.navy)),
@@ -79,7 +90,12 @@ class _ProfileTabState extends State<ProfileTab> {
             ],
           ),
           const SizedBox(height: 16),
-          TextField(controller: _modelCtrl, decoration: const InputDecoration(labelText: 'Vehicle model')),
+          TextField(
+            controller: _modelCtrl,
+            readOnly: true,
+            onTap: _pickModel,
+            decoration: const InputDecoration(labelText: 'Vehicle model', suffixIcon: Icon(Icons.search)),
+          ),
           const SizedBox(height: 14),
           TextField(controller: _plateCtrl, textCapitalization: TextCapitalization.characters, decoration: const InputDecoration(labelText: 'Number plate')),
           const SizedBox(height: 16),

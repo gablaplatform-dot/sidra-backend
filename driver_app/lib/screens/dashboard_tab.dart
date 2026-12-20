@@ -30,6 +30,7 @@ class _DashboardTabState extends State<DashboardTab> {
   Position? _myPosition;
   StreamSubscription<Position>? _positionSub;
   Timer? _pollTimer;
+  Timer? _locationPushTimer;
   Map<String, dynamic>? _trip;
   bool _respondingToOffer = false;
   bool _updatingStatus = false;
@@ -56,16 +57,31 @@ class _DashboardTabState extends State<DashboardTab> {
     _positionSub = _location.positionStream().listen((pos) {
       if (!mounted) return;
       setState(() => _myPosition = pos);
-      widget.api.request('/rides/drivers/me/location', method: 'POST', body: {'lat': pos.latitude, 'lng': pos.longitude}).catchError((_) {});
+      _pushLocation(pos);
+    });
+    // The stream above only fires on a 20m move (see LocationService), so a driver parked
+    // waiting for a ride would otherwise never refresh their location after the first fix -
+    // push the last known position on a timer too, so matching/"lastLocationAt" never goes stale
+    // just because the driver hasn't physically moved.
+    _locationPushTimer?.cancel();
+    _locationPushTimer = Timer.periodic(const Duration(seconds: 20), (_) {
+      final pos = _myPosition;
+      if (pos != null) _pushLocation(pos);
     });
     _pollTimer?.cancel();
     _pollTimer = Timer.periodic(const Duration(seconds: 4), (_) => _pollForTrip());
     _pollForTrip();
   }
 
+  void _pushLocation(Position pos) {
+    widget.api.request('/rides/drivers/me/location', method: 'POST', body: {'lat': pos.latitude, 'lng': pos.longitude}).catchError((_) {});
+  }
+
   void _stopLiveTracking() {
     _positionSub?.cancel();
     _positionSub = null;
+    _locationPushTimer?.cancel();
+    _locationPushTimer = null;
     _pollTimer?.cancel();
     _pollTimer = null;
   }

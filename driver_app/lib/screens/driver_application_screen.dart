@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import '../theme.dart';
 import '../services/api_client.dart';
 import '../services/upload_service.dart';
+import 'vehicle_model_picker.dart';
 
 class DriverApplicationScreen extends StatefulWidget {
   final ApiClient api;
@@ -18,19 +19,66 @@ class DriverApplicationScreen extends StatefulWidget {
 
 class _DriverApplicationScreenState extends State<DriverApplicationScreen> {
   static const _vehicleType = 'car';
+  final _nameCtrl = TextEditingController();
   final _modelCtrl = TextEditingController();
   final _plateCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
   File? _photo;
+  File? _selfie;
   bool _submitting = false;
   String? _error;
 
-  Future<void> _pickPhoto(ImageSource source) async {
-    final picker = ImagePicker();
-    final picked = await picker.pickImage(source: source, imageQuality: 80, maxWidth: 1600);
-    if (picked != null) {
-      setState(() => _photo = File(picked.path));
+  @override
+  void initState() {
+    super.initState();
+    _loadName();
+  }
+
+  Future<void> _loadName() async {
+    try {
+      final me = await widget.api.request('/auth/me') as Map<String, dynamic>;
+      if (mounted) _nameCtrl.text = me['name'] as String? ?? '';
+    } catch (_) {
+      // Non-fatal - the field just starts blank and the driver types it in.
     }
+  }
+
+  Future<void> _pickPhoto(ImageSource source) async {
+    try {
+      final picker = ImagePicker();
+      final picked = await picker.pickImage(source: source, imageQuality: 80, maxWidth: 1600);
+      if (picked != null) {
+        setState(() => _photo = File(picked.path));
+      }
+    } catch (e) {
+      // image_picker can throw (camera permission denied, another picker already open, etc)
+      // instead of just returning null - without this, that failure was silent: the field stayed
+      // empty with no explanation, which looked like "the app ignored the photo I just took".
+      if (mounted) setState(() => _error = 'Could not open the camera/gallery. Please try again.');
+    }
+  }
+
+  Future<void> _pickSelfie() async {
+    try {
+      final picker = ImagePicker();
+      // Front camera only - never the gallery, so this is always an actual selfie taken now.
+      final picked = await picker.pickImage(
+        source: ImageSource.camera,
+        preferredCameraDevice: CameraDevice.front,
+        imageQuality: 85,
+        maxWidth: 1200,
+      );
+      if (picked != null) {
+        setState(() => _selfie = File(picked.path));
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Could not open the camera. Please check camera permission and try again.');
+    }
+  }
+
+  Future<void> _pickModel() async {
+    final picked = await pickVehicleModel(context, widget.api, initial: _modelCtrl.text);
+    if (picked != null) setState(() => _modelCtrl.text = picked);
   }
 
   void _showPhotoOptions() {
@@ -63,6 +111,14 @@ class _DriverApplicationScreenState extends State<DriverApplicationScreen> {
   }
 
   Future<void> _submit() async {
+    if (_nameCtrl.text.trim().isEmpty) {
+      setState(() => _error = 'Enter your full name.');
+      return;
+    }
+    if (_selfie == null) {
+      setState(() => _error = 'Take a selfie for your driver profile photo.');
+      return;
+    }
     if (_photo == null) {
       setState(() => _error = 'Add a photo of your permit or license.');
       return;
@@ -77,6 +133,7 @@ class _DriverApplicationScreenState extends State<DriverApplicationScreen> {
     });
     try {
       final licensePhotoUrl = await UploadService(widget.api).uploadFile(_photo!);
+      final selfieUrl = await UploadService(widget.api).uploadFile(_selfie!, folder: 'driver-selfies');
       final result = await widget.api.request(
         '/rides/drivers/register',
         method: 'POST',
@@ -97,6 +154,11 @@ class _DriverApplicationScreenState extends State<DriverApplicationScreen> {
       if (newToken != null) {
         await widget.api.session.updateToken(newToken);
       }
+      await widget.api.request(
+        '/auth/me',
+        method: 'PATCH',
+        body: {'name': _nameCtrl.text.trim(), 'avatarUrl': selfieUrl},
+      );
       widget.onSubmitted();
     } on ApiException catch (e) {
       setState(() => _error = e.message);
@@ -139,7 +201,52 @@ class _DriverApplicationScreenState extends State<DriverApplicationScreen> {
               ),
               const SizedBox(height: 16),
             ],
-            TextField(controller: _modelCtrl, decoration: const InputDecoration(labelText: 'Vehicle model (optional)', hintText: 'e.g. Bajaj Boxer 150')),
+            Center(
+              child: GestureDetector(
+                onTap: _pickSelfie,
+                child: Stack(
+                  children: [
+                    CircleAvatar(
+                      radius: 48,
+                      backgroundColor: Colors.white,
+                      foregroundImage: _selfie != null ? FileImage(_selfie!) : null,
+                      child: _selfie == null
+                          ? const Icon(Icons.person_outline, size: 44, color: GablaColors.textMuted)
+                          : null,
+                    ),
+                    Positioned(
+                      right: 0,
+                      bottom: 0,
+                      child: Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: const BoxDecoration(color: GablaColors.navy, shape: BoxShape.circle),
+                        child: const Icon(Icons.camera_alt, color: Colors.white, size: 16),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Center(
+              child: Text(
+                _selfie == null ? 'Take a selfie for your driver profile' : 'Tap to retake',
+                style: const TextStyle(color: GablaColors.textMuted, fontSize: 12),
+              ),
+            ),
+            const SizedBox(height: 20),
+            TextField(controller: _nameCtrl, decoration: const InputDecoration(labelText: 'Full name')),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _modelCtrl,
+              readOnly: true,
+              onTap: _pickModel,
+              decoration: const InputDecoration(
+                labelText: 'Vehicle model (optional)',
+                hintText: 'Tap to search or add yours',
+                suffixIcon: Icon(Icons.search),
+              ),
+            ),
             const SizedBox(height: 14),
             TextField(controller: _plateCtrl, textCapitalization: TextCapitalization.characters, decoration: const InputDecoration(labelText: 'Number plate', hintText: 'e.g. UBG 214K')),
             const SizedBox(height: 14),

@@ -1,3 +1,4 @@
+import '../../../core/theme/form_style.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -169,14 +170,15 @@ class CommercePanel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final style = commerceStyle(ref);
     final c = Theme.of(context).colorScheme;
+    final inForm = GablaFormSurface.activeIn(Theme.of(context));
     return DesignEntrance(
       index: index,
       child: Container(
         padding: padding,
         decoration: BoxDecoration(
           color: c.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(commerceRadius(style)),
-          border: style == AppThemeStyle.editorial
+          borderRadius: BorderRadius.circular(inForm ? 20 : commerceRadius(style)),
+          border: !inForm && style == AppThemeStyle.editorial
               ? Border(top: BorderSide(color: c.outlineVariant))
               : null,
         ),

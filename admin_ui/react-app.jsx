@@ -10797,6 +10797,7 @@ const RIDE_VEHICLE_TYPES = [
 
 const RidesView = ({ token }) => {
   const [subTab, setSubTab] = useState('pending');
+  const [driverView, setDriverView] = useState('card');
   const [drivers, setDrivers] = useState([]);
   const [driversLoading, setDriversLoading] = useState(true);
   const [driverStatusFilter, setDriverStatusFilter] = useState('');
@@ -11081,9 +11082,17 @@ const RidesView = ({ token }) => {
       <div className="bg-white border rounded-2xl p-5 flex flex-col" style={{ borderColor: '#E2E8F0' }}>
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-11 h-11 rounded-full bg-slate-200 flex items-center justify-center text-slate-600 font-bold flex-shrink-0">
-              {initialsFor(driver.userName)}
-            </div>
+            {driver.userAvatarUrl ? (
+              <img
+                src={driver.userAvatarUrl}
+                alt={driver.userName || 'Driver'}
+                className="w-11 h-11 rounded-full object-cover flex-shrink-0"
+              />
+            ) : (
+              <div className="w-11 h-11 rounded-full bg-slate-200 flex items-center justify-center text-slate-600 font-bold flex-shrink-0">
+                {initialsFor(driver.userName)}
+              </div>
+            )}
             <div className="min-w-0">
               <p className="font-semibold truncate" style={{ color: '#0F172A' }}>{driver.userName || 'Unnamed driver'}</p>
               <p className="text-xs truncate" style={{ color: '#64748B' }}>{driver.userPhone || 'No phone on file'}</p>
@@ -11174,6 +11183,99 @@ const RidesView = ({ token }) => {
       </div>
     );
   };
+
+  const DriverTable = ({ items, loading, emptyLabel }) => {
+    if (loading) {
+      return <div className="flex items-center justify-center py-24" style={{ color: '#94A3B8' }}><i className="ph ph-circle-notch animate-spin text-3xl"></i></div>;
+    }
+    if (!items.length) {
+      return (
+        <div className="flex flex-col items-center justify-center py-24 text-center" style={{ color: '#94A3B8' }}>
+          <i className="ph ph-car text-5xl mb-3 opacity-40"></i>
+          <p className="font-medium">{emptyLabel}</p>
+        </div>
+      );
+    }
+    return (
+      <div className="overflow-x-auto bg-white border rounded-2xl" style={{ borderColor: '#E2E8F0' }}>
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-left border-b" style={{ borderColor: '#E2E8F0', color: '#94A3B8' }}>
+              <th className="p-4 font-semibold">Driver</th>
+              <th className="p-4 font-semibold">Phone</th>
+              <th className="p-4 font-semibold">Vehicle</th>
+              <th className="p-4 font-semibold">Plate</th>
+              <th className="p-4 font-semibold">Status</th>
+              <th className="p-4 font-semibold">Permit</th>
+              <th className="p-4 font-semibold">Rating</th>
+              <th className="p-4 font-semibold">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((driver) => {
+              const statusLabel = normalizeStatus(driver.moderationStatus);
+              const canDecide = driver.moderationStatus === 'pending' || driver.moderationStatus === 'rejected';
+              return (
+                <tr key={driver.id} className="border-b last:border-0" style={{ borderColor: '#F1F5F9' }}>
+                  <td className="p-4">
+                    <div className="flex items-center gap-2.5">
+                      {driver.userAvatarUrl ? (
+                        <img src={driver.userAvatarUrl} alt={driver.userName || 'Driver'} className="w-8 h-8 rounded-full object-cover flex-shrink-0" />
+                      ) : (
+                        <div className="w-8 h-8 rounded-full bg-slate-200 flex items-center justify-center text-slate-600 text-xs font-bold flex-shrink-0">{initialsFor(driver.userName)}</div>
+                      )}
+                      <span className="font-medium" style={{ color: '#0F172A' }}>{driver.userName || 'Unnamed driver'}</span>
+                    </div>
+                  </td>
+                  <td className="p-4 text-xs" style={{ color: '#64748B' }}>{driver.userPhone || '—'}</td>
+                  <td className="p-4 capitalize">{driver.vehicleType}{driver.vehicleModel ? ` · ${driver.vehicleModel}` : ''}</td>
+                  <td className="p-4">{driver.licensePlate || '—'}</td>
+                  <td className="p-4"><span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${RIDE_DRIVER_STATUS_BADGE[statusLabel] || 'bg-slate-200 text-slate-700'}`}>{statusLabel}</span></td>
+                  <td className="p-4">
+                    {driver.licensePhotoUrl ? (
+                      <button type="button" onClick={() => setPhotoModal(driver.licensePhotoUrl)} className="text-xs font-semibold underline" style={{ color: '#0B2046' }}>View</button>
+                    ) : <span className="text-xs text-rose-600">Missing</span>}
+                  </td>
+                  <td className="p-4 text-xs" style={{ color: '#64748B' }}>★ {Number(driver.ratingAvg || 0).toFixed(1)} ({driver.ratingCount})</td>
+                  <td className="p-4">
+                    {canDecide ? (
+                      <div className="flex items-center gap-2">
+                        <button type="button" disabled={savingDriverId === driver.id} onClick={() => approve(driver)} className="text-xs font-bold px-2.5 py-1.5 rounded-lg text-white disabled:opacity-50" style={{ backgroundColor: '#0B2046' }}>Approve</button>
+                        <button type="button" disabled={savingDriverId === driver.id} onClick={() => openReject(driver)} className="text-xs font-bold px-2.5 py-1.5 rounded-lg border text-rose-700 disabled:opacity-50" style={{ borderColor: '#FECDD3' }}>Reject</button>
+                      </div>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold" style={{ color: '#64748B' }}>
+                        <span className={`w-2 h-2 rounded-full ${driver.isOnline ? 'bg-emerald-500' : 'bg-slate-300'}`} />
+                        {driver.isOnline ? 'Online' : 'Offline'}
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    );
+  };
+
+  const DriverViewToggle = () => (
+    <div className="inline-flex items-center rounded-lg border p-0.5 flex-shrink-0" style={{ borderColor: '#E2E8F0' }}>
+      {[['card', 'ph-squares-four'], ['table', 'ph-list']].map(([mode, icon]) => (
+        <button
+          key={mode}
+          type="button"
+          onClick={() => setDriverView(mode)}
+          className={`px-2.5 py-1.5 rounded-md text-xs font-semibold capitalize flex items-center gap-1.5 ${driverView === mode ? 'text-white' : ''}`}
+          style={driverView === mode ? { backgroundColor: '#0B2046' } : { color: '#64748B' }}
+        >
+          <i className={`ph ${icon}`}></i>{mode}
+        </button>
+      ))}
+    </div>
+  );
+
+  const DriverList = (props) => (driverView === 'table' ? <DriverTable {...props} /> : <DriverGrid {...props} />);
 
   const TripsTable = () => {
     if (tripsLoading) {
@@ -11310,25 +11412,33 @@ const RidesView = ({ token }) => {
       ) : null}
 
       {subTab === 'pending' ? (
-        <DriverGrid items={drivers} loading={driversLoading} emptyLabel="No pending driver applications." />
+        <>
+          <div className="flex items-center justify-end">
+            <DriverViewToggle />
+          </div>
+          <DriverList items={drivers} loading={driversLoading} emptyLabel="No pending driver applications." />
+        </>
       ) : null}
 
       {subTab === 'drivers' ? (
         <>
-          <div className="flex items-center gap-2">
-            {['', 'pending', 'approved', 'rejected', 'suspended'].map((s) => (
-              <button
-                key={s || 'all'}
-                type="button"
-                onClick={() => setDriverStatusFilter(s)}
-                className={`px-3 py-1.5 rounded-full text-xs font-semibold border ${driverStatusFilter === s ? 'text-white' : ''}`}
-                style={driverStatusFilter === s ? { backgroundColor: '#0B2046', borderColor: '#0B2046' } : { borderColor: '#E2E8F0', color: '#64748B' }}
-              >
-                {s ? normalizeStatus(s) : 'All'}
-              </button>
-            ))}
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2">
+              {['', 'pending', 'approved', 'rejected', 'suspended'].map((s) => (
+                <button
+                  key={s || 'all'}
+                  type="button"
+                  onClick={() => setDriverStatusFilter(s)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-semibold border ${driverStatusFilter === s ? 'text-white' : ''}`}
+                  style={driverStatusFilter === s ? { backgroundColor: '#0B2046', borderColor: '#0B2046' } : { borderColor: '#E2E8F0', color: '#64748B' }}
+                >
+                  {s ? normalizeStatus(s) : 'All'}
+                </button>
+              ))}
+            </div>
+            <DriverViewToggle />
           </div>
-          <DriverGrid items={drivers} loading={driversLoading} emptyLabel="No drivers found." />
+          <DriverList items={drivers} loading={driversLoading} emptyLabel="No drivers found." />
         </>
       ) : null}
 
