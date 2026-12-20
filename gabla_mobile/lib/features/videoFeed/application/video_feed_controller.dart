@@ -3,10 +3,26 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/network_providers.dart';
 import '../data/video_ad_repository.dart';
 import '../domain/video_ad.dart';
+import '../../auth/application/session_controller.dart';
 
 final videoAdRepositoryProvider = Provider<VideoAdRepository>(
   (ref) => VideoAdRepository(ref.watch(apiClientProvider)),
 );
+
+final videoViewerIdProvider = Provider<String?>(
+  (ref) => ref.watch(
+    sessionControllerProvider.select((session) => session.valueOrNull?.user.id),
+  ),
+);
+
+typedef VideoDetailKey = ({String id, String? viewerId});
+
+/// Riverpod retains earlier results during refresh; key this by account so an
+/// in-flight response or retained state never becomes another viewer's state.
+final videoDetailProvider =
+    FutureProvider.autoDispose.family<VideoAd, VideoDetailKey>(
+      (ref, key) => ref.watch(videoAdRepositoryProvider).fetchVideo(key.id),
+    );
 
 class VideoFeedState {
   const VideoFeedState({

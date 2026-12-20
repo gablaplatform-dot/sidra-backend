@@ -23,11 +23,52 @@ export class PromotionController {
 
   listVideoAds = async (req, res, next) => {
     try {
-      const result = await this.promotionService.listVideoAds(req.query);
+      const result = await this.promotionService.listVideoAds({ ...req.query, viewerId: req.user?.id });
       res.status(200).json({ data: result });
     } catch (e) {
       next(e);
     }
+  };
+
+  getVideoAd = async (req, res, next) => {
+    try {
+      res.status(200).json({ data: await this.promotionService.getVideoAd({
+        id: req.params.videoId, viewerId: req.user?.id
+      }) });
+    } catch (e) { next(e); }
+  };
+
+  setVideoLike = async (req, res, next) => {
+    try {
+      res.status(200).json({ data: await this.promotionService.videoEngagement.setLike({
+        id: req.params.videoId, userId: req.user.id, liked: req.body.liked
+      }) });
+    } catch (e) { next(e); }
+  };
+
+  listVideoComments = async (req, res, next) => {
+    try {
+      res.status(200).json({ data: await this.promotionService.videoEngagement.listComments({
+        ...req.query, id: req.params.videoId, viewerId: req.user?.id
+      }) });
+    } catch (e) { next(e); }
+  };
+
+  addVideoComment = async (req, res, next) => {
+    try {
+      res.status(201).json({ data: await this.promotionService.videoEngagement.addComment({
+        id: req.params.videoId, userId: req.user.id, body: req.body.body
+      }) });
+    } catch (e) { next(e); }
+  };
+
+  deleteVideoComment = async (req, res, next) => {
+    try {
+      res.status(200).json({ data: await this.promotionService.videoEngagement.deleteComment({
+        id: req.params.videoId, commentId: req.params.commentId,
+        userId: req.user.id, platformModerator: Boolean(req.adminRole)
+      }) });
+    } catch (e) { next(e); }
   };
 
   getById = async (req, res, next) => {

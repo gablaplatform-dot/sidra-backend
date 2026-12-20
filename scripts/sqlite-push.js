@@ -842,6 +842,28 @@ CREATE TABLE IF NOT EXISTS promotions (
   FOREIGN KEY (categoryId) REFERENCES categories(id) ON DELETE SET NULL ON UPDATE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS promotion_video_likes (
+  promotionId TEXT NOT NULL,
+  userId TEXT NOT NULL,
+  createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (promotionId, userId),
+  FOREIGN KEY (promotionId) REFERENCES promotions(id) ON DELETE CASCADE ON UPDATE CASCADE,
+  FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE
+);
+CREATE INDEX IF NOT EXISTS promotion_video_likes_userId_idx ON promotion_video_likes(userId);
+
+CREATE TABLE IF NOT EXISTS promotion_video_comments (
+  id TEXT PRIMARY KEY NOT NULL,
+  promotionId TEXT NOT NULL,
+  userId TEXT NOT NULL,
+  body TEXT NOT NULL,
+  createdAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (promotionId) REFERENCES promotions(id) ON DELETE CASCADE ON UPDATE CASCADE,
+  FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE
+);
+CREATE INDEX IF NOT EXISTS promotion_video_comments_promotionId_createdAt_id_idx ON promotion_video_comments(promotionId, createdAt, id);
+CREATE INDEX IF NOT EXISTS promotion_video_comments_userId_idx ON promotion_video_comments(userId);
+
 CREATE TABLE IF NOT EXISTS ride_drivers (
   id TEXT PRIMARY KEY NOT NULL,
   userId TEXT NOT NULL UNIQUE,

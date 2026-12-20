@@ -1,3 +1,5 @@
+import 'video_engagement.dart';
+
 /// A provider's video ad, as served by `GET /promotions/ads/videos`. Mirrors
 /// `PromotionService#_toVideoAdDto` on the backend.
 class VideoAd {
@@ -12,6 +14,7 @@ class VideoAd {
     this.providerId,
     this.providerName,
     this.providerAvatarUrl,
+    this.engagement = const VideoEngagement(likeCount: 0, commentCount: 0, likedByMe: false),
   });
 
   factory VideoAd.fromJson(Map<String, dynamic> json) => VideoAd(
@@ -25,6 +28,7 @@ class VideoAd {
     providerId: json['providerId'] as String?,
     providerName: json['providerName'] as String?,
     providerAvatarUrl: json['providerAvatarUrl'] as String?,
+    engagement: VideoEngagement.fromJson(json),
   );
 
   final String id;
@@ -37,4 +41,5 @@ class VideoAd {
   final String? providerId;
   final String? providerName;
   final String? providerAvatarUrl;
+  final VideoEngagement engagement;
 }

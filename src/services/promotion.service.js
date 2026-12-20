@@ -2,12 +2,18 @@ import { AppError } from "../utils/AppError.js";
 import { prisma } from "../config/db.js";
 import { PromotionType } from "../constants/enums.js";
 import { findNearbyProviderIds } from "./geoProviderSearch.js";
+import { publicVideoConditions, publicVideoShareUrl } from "../domain/publicVideo.js";
+import { VideoEngagementService, videoEngagementInclude } from "./videoEngagement.service.js";
 
 const RADIUS_WIDEN_MULTIPLIER = 3;
 const NATIONWIDE_RADIUS_KM = 900; // covers all of Uganda (~800km across) while still ranking by distance
 const GEOHASH_SAFE_RADIUS_KM = 20; // beyond this a geohash-cell lookup would miss real matches
 
 export class PromotionService {
+  constructor() {
+    this.videoEngagement = new VideoEngagementService();
+  }
+
   _toDto(p) {
     const now = Date.now();
     const endsAtMs = p.endsAt ? new Date(p.endsAt).getTime() : now;
@@ -297,19 +303,11 @@ export class PromotionService {
   // video, newest/featured first, optionally narrowed to one of the provider's own categories or
   // a free-text match on the ad's own title/subtitle. Built as its own AND array (not spread from
   // _adWindowWhere) so the date-window OR clauses can't collide with the search OR clause.
-  async listVideoAds({ q, categoryId, page = 1, limit = 10 } = {}) {
+  async listVideoAds({ q, categoryId, page = 1, limit = 10, viewerId } = {}) {
     const normalizedPage = Math.max(1, Number(page) || 1);
     const normalizedLimit = Math.min(30, Math.max(1, Number(limit) || 10));
     const skip = (normalizedPage - 1) * normalizedLimit;
-    const now = new Date();
-
-    const and = [
-      { type: PromotionType.PROVIDER_AD },
-      { isActive: true },
-      { videoUrl: { not: null } },
-      { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
-      { OR: [{ endsAt: null }, { endsAt: { gte: now } }] }
-    ];
+    const and = publicVideoConditions();
     const term = q ? String(q).trim() : "";
     if (term) {
       and.push({ OR: [{ title: { contains: term } }, { subtitle: { contains: term } }] });
@@ -322,7 +320,7 @@ export class PromotionService {
     const [rows, total] = await Promise.all([
       prisma.promotion.findMany({
         where,
-        include: { provider: { select: { businessName: true, media: true, categoryId: true } } },
+        include: videoEngagementInclude(viewerId),
         orderBy: [{ isFeatured: "desc" }, { sortOrder: "asc" }, { createdAt: "desc" }],
         skip,
         take: normalizedLimit
@@ -338,11 +336,26 @@ export class PromotionService {
     };
   }
 
+  async getVideoAd({ id, viewerId }) {
+    return this._toVideoAdDto(await this.videoEngagement.getPublicVideo(id, viewerId));
+  }
+
   _toVideoAdDto(p) {
     return {
-      ...this._toDto(p),
+      id: p.id,
+      title: p.title,
+      subtitle: p.subtitle ?? null,
+      videoUrl: p.videoUrl,
+      imageUrl: p.imageUrl ?? null,
+      ctaLabel: p.ctaLabel ?? null,
+      ctaHref: p.ctaHref ?? null,
+      providerId: p.providerId ?? null,
       providerName: p.provider?.businessName ?? null,
-      providerAvatarUrl: p.provider?.media?.avatarUrl ?? p.provider?.media?.logoUrl ?? null
+      providerAvatarUrl: p.provider?.media?.avatarUrl ?? p.provider?.media?.logoUrl ?? null,
+      likeCount: p._count?.videoLikes ?? 0,
+      commentCount: p._count?.videoComments ?? 0,
+      likedByMe: Boolean(p.videoLikes?.length),
+      shareUrl: publicVideoShareUrl(p.id)
     };
   }
 

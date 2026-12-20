@@ -1,11 +1,27 @@
 import { Router } from "express";
 import Joi from "joi";
+import rateLimit from "express-rate-limit";
 
 import { linkTarget } from "../utils/validators.js";
 import { validate } from "../middlewares/validate.middleware.js";
-import { requireAuth, requirePermission } from "../middlewares/auth.middleware.js";
+import { optionalAuth, requireAuth, requirePermission } from "../middlewares/auth.middleware.js";
 import { PromotionType, Roles } from "../constants/enums.js";
 import { UGANDA_DISTRICTS } from "../constants/ugandaDistricts.js";
+
+// Personalized likes and moderation flags must not go into a shared cache.
+const engagementHeaders = (_req, res, next) => {
+  res.set("Cache-Control", "private, no-store");
+  res.vary("Authorization");
+  next();
+};
+const commentRateLimit = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 8,
+  keyGenerator: (req) => req.user.id,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: { code: "RATE_LIMITED", message: "Please wait before posting another comment." } }
+});
 
 export const buildPromotionRoutes = ({ promotionController }) => {
   const router = Router();
@@ -54,17 +70,39 @@ export const buildPromotionRoutes = ({ promotionController }) => {
   // generic /:promotionId GET below or that route would swallow this path instead.
   router.get(
     "/ads/videos",
+    engagementHeaders,
+    optionalAuth(),
     validate(
       Joi.object({
         q: Joi.string().trim().max(120).allow("").optional(),
         categoryId: id.optional(),
-        page: Joi.number().integer().min(1).optional(),
+        page: Joi.number().integer().min(1).max(10000).optional(),
         limit: Joi.number().integer().min(1).max(30).optional()
       }),
       "query"
     ),
     promotionController.listVideoAds
   );
+
+  const videoParams = validate(Joi.object({ videoId: id.required() }), "params");
+  const videoCommentParams = validate(Joi.object({ videoId: id.required(), commentId: id.required() }), "params");
+
+  router.get("/ads/videos/:videoId", engagementHeaders, optionalAuth(), videoParams, promotionController.getVideoAd);
+  router.put("/ads/videos/:videoId/like", requireAuth(), videoParams,
+    validate(Joi.object({ liked: Joi.boolean().strict().required() })), promotionController.setVideoLike);
+  router.get("/ads/videos/:videoId/comments", engagementHeaders, optionalAuth(), videoParams,
+    validate(Joi.object({
+      page: Joi.number().integer().min(1).max(10000).optional(),
+      limit: Joi.number().integer().min(1).max(30).optional()
+    }), "query"), promotionController.listVideoComments);
+  router.post("/ads/videos/:videoId/comments", requireAuth(), videoParams,
+    validate(Joi.object({ body: Joi.string().trim().min(1).max(1500).required() })),
+    commentRateLimit, promotionController.addVideoComment);
+  router.delete("/ads/videos/:videoId/comments/:commentId", requireAuth(), videoCommentParams,
+    promotionController.deleteVideoComment);
+
+  router.delete("/admin/ads/videos/:videoId/comments/:commentId", requireAuth([Roles.ADMIN]), requirePermission("promotions"),
+    videoCommentParams, promotionController.deleteVideoComment);
 
   router.get(
     "/mine",

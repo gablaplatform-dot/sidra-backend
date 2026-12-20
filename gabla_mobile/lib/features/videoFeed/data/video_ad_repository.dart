@@ -1,5 +1,6 @@
 import '../../../core/network/api_client.dart';
 import '../domain/video_ad.dart';
+import '../domain/video_engagement.dart';
 
 class VideoAdPage {
   const VideoAdPage({required this.items, required this.total});
@@ -10,6 +11,43 @@ class VideoAdPage {
 class VideoAdRepository {
   VideoAdRepository(this._client);
   final ApiClient _client;
+
+  String _videoPath(String id) =>
+      '/promotions/ads/videos/${Uri.encodeComponent(id)}';
+
+  Future<VideoAd> fetchVideo(String id) async => VideoAd.fromJson(
+    await _client.get<Map<String, dynamic>>(_videoPath(id)),
+  );
+
+  Future<VideoEngagement> setLiked(String id, bool liked) async =>
+      VideoEngagement.fromJson(
+        await _client.put<Map<String, dynamic>>(
+          '${_videoPath(id)}/like',
+          body: {'liked': liked},
+        ),
+      );
+
+  Future<VideoCommentsPage> fetchComments(String id, {int page = 1}) async {
+    final raw = await _client.get<Map<String, dynamic>>(
+      '${_videoPath(id)}/comments',
+      query: {'page': page, 'limit': 20},
+    );
+    return VideoCommentsPage(
+      items: (raw['items'] as List? ?? [])
+          .map((item) => VideoComment.fromJson(Map<String, dynamic>.from(item as Map)))
+          .toList(),
+      page: (raw['page'] as num?)?.toInt() ?? page,
+      total: (raw['total'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  Future<VideoComment> postComment(String id, String body) async =>
+      VideoComment.fromJson(
+        await _client.post<Map<String, dynamic>>(
+          '${_videoPath(id)}/comments',
+          body: {'body': body},
+        ),
+      );
 
   Future<VideoAdPage> fetchPage({
     String? q,
