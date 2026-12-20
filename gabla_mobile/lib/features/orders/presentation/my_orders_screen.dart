@@ -1,9 +1,11 @@
+import '../../../core/widgets/async_value_view.dart';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:pdfrx/pdfrx.dart';
+import '../../../core/widgets/directory_widgets.dart';
 import '../../../core/network/network_providers.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/widgets/order_updates.dart';
@@ -335,7 +337,7 @@ class OrderReceiptCard extends ConsumerWidget {
               ),
             ),
           for (final doc in order.documents)
-            ListTile(
+            DirectoryListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.description_outlined),
               title: Text(
@@ -400,7 +402,7 @@ class _OrderPdfScreenState extends ConsumerState<OrderPdfScreen> {
             onAction: () => setState(_load),
           );
         if (!snapshot.hasData)
-          return const Center(child: CircularProgressIndicator());
+          return const PageLoadingPlaceholder();
         return PdfViewer.data(
           snapshot.data!,
           sourceName: '${widget.document['id']}.pdf',

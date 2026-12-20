@@ -1,15 +1,23 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/form_style.dart';
+
 class CustomFieldInput extends StatelessWidget {
   const CustomFieldInput({
     super.key,
     required this.field,
     required this.value,
     required this.onChanged,
+    this.showOptionsAsChips = false,
+    this.hintText,
+    this.separateLabel = false,
   });
   final Map<String, dynamic> field;
   final dynamic value;
   final ValueChanged<dynamic> onChanged;
+  final bool showOptionsAsChips;
+  final String? hintText;
+  final bool separateLabel;
   @override
   Widget build(BuildContext context) {
     final label = '${field['label'] ?? field['key']}',
@@ -65,6 +73,39 @@ class CustomFieldInput extends StatelessWidget {
         ),
       );
     }
+    if (showOptionsAsChips && options.isNotEmpty) {
+      return FormField<String>(
+        initialValue: options.contains(value) ? value : null,
+        validator: (v) => required && v == null ? 'Choose $label.' : null,
+        builder: (state) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(required ? '$label *' : label),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                for (final option in options)
+                  ChoiceChip(
+                    label: Text(option),
+                    selected: state.value == option,
+                    onSelected: (_) {
+                      state.didChange(option);
+                      onChanged(option);
+                    },
+                  ),
+              ],
+            ),
+            if (state.hasError)
+              Text(
+                state.errorText!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+          ],
+        ),
+      );
+    }
     if (options.isNotEmpty)
       return DropdownButtonFormField<String>(
         initialValue: options.contains(value) ? value : null,
@@ -77,13 +118,17 @@ class CustomFieldInput extends StatelessWidget {
         validator: (v) =>
             required && (v ?? '').isEmpty ? 'Choose $label.' : null,
       );
-    return TextFormField(
+    final visibleLabel = '$label${required ? ' *' : ''}';
+    final input = TextFormField(
       initialValue: value?.toString() ?? '',
       maxLines: type == 'textarea' ? 3 : 1,
       keyboardType: type == 'number'
           ? const TextInputType.numberWithOptions(decimal: true)
           : TextInputType.text,
-      decoration: InputDecoration(labelText: '$label${required ? ' *' : ''}'),
+      decoration: InputDecoration(
+        labelText: separateLabel ? null : visibleLabel,
+        hintText: hintText,
+      ),
       onChanged: (v) => onChanged(type == 'number' ? num.tryParse(v) : v),
       validator: (v) => required && (v ?? '').trim().isEmpty
           ? 'Enter $label.'
@@ -91,5 +136,8 @@ class CustomFieldInput extends StatelessWidget {
           ? 'Enter a valid number.'
           : null,
     );
+    return separateLabel
+        ? GablaFormLabel(label: visibleLabel, child: input)
+        : input;
   }
 }

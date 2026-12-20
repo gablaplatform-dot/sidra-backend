@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pdfrx/pdfrx.dart';
+import '../../../core/widgets/directory_widgets.dart';
 import '../../../core/discovery/discovery_widgets.dart';
 import '../../../core/location/google_place_picker.dart';
 import '../../../core/media/media_upload_button.dart';
@@ -23,6 +24,7 @@ import 'workspace_listings.dart';
 
 const workspacePaths = {
   'listings': '/listings/me?limit=100',
+  'products': '/listings/me?type=product&limit=100',
   'business': '/providers/me',
   'gallery': '/providers/me',
   'wallet': '/payments/wallet',
@@ -36,6 +38,7 @@ const workspacePaths = {
 };
 const workspaceTitles = {
   'listings': 'My listings',
+  'products': 'My products',
   'business': 'About the business',
   'gallery': 'Gallery',
   'wallet': 'Wallet',
@@ -103,6 +106,8 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
       false;
   @override
   Widget build(BuildContext context) {
+    final isListings =
+        widget.section == 'listings' || widget.section == 'products';
     final title = workspaceTitles[widget.section] ?? 'My business';
     final signedIn = ref.watch(isSignedInProvider);
     if (!signedIn)
@@ -131,14 +136,13 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
         data: (context, data) => RefreshIndicator(
           onRefresh: () async => reload(),
           child: ListView(
-            padding: widget.section == 'listings'
-                ? EdgeInsets.zero
-                : const EdgeInsets.all(18),
-            children: widget.section == 'listings'
+            padding: isListings ? EdgeInsets.zero : const EdgeInsets.all(18),
+            children: isListings
                 ? [
                     WorkspaceListings(
                       rows: workspaceItems(data),
                       onRemove: _removeListing,
+                      productsOnly: widget.section == 'products',
                     ),
                   ]
                 : [
@@ -359,7 +363,7 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
       ),
       if (gallery.isEmpty) const Text('Add photos or videos of your business.'),
       for (final u in gallery)
-        ListTile(
+        DirectoryListTile(
           leading: Icon(
             isVideoUrl(u) ? Icons.videocam_outlined : Icons.image_outlined,
           ),
@@ -609,7 +613,7 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
       : Column(
           children: [
             for (final r in workspaceItems(data))
-              ListTile(
+              DirectoryListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.receipt_long_outlined),
                 title: Text(formatUgx(num.tryParse('${r['amount'] ?? 0}'))),
@@ -753,7 +757,7 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
           icon: Icons.category_outlined,
         ),
       for (final row in items)
-        ListTile(
+        DirectoryListTile(
           title: Text('${row['name']}'),
           leading: const Icon(Icons.folder_outlined),
           trailing: PopupMenuButton<String>(
@@ -898,7 +902,7 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
         if ((data[entry.key] as List? ?? []).isNotEmpty) ...[
           CommerceTitle(entry.value),
           for (final row in data[entry.key] as List)
-            ListTile(
+            DirectoryListTile(
               contentPadding: EdgeInsets.zero,
               title: Text('${row['name'] ?? row['type'] ?? 'Listing'}'),
               trailing: Text('${row['count'] ?? row['views'] ?? 0}'),
@@ -1068,7 +1072,7 @@ class _WorkspacePdfScreenState extends ConsumerState<WorkspacePdfScreen> {
             )
           : s.hasData
           ? PdfViewer.data(s.data!, sourceName: '${widget.title}.pdf')
-          : const Center(child: CircularProgressIndicator()),
+          : const PageLoadingPlaceholder(),
     ),
   );
 }

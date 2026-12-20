@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/widgets/directory_widgets.dart';
 import '../../../core/location/google_location_service.dart';
 import '../../../core/location/google_place_picker.dart';
 import '../../ride/domain/ride_location.dart';
@@ -155,12 +156,13 @@ class _LocationState extends ConsumerState<CommunityLocationInput> {
           Container(
             margin: const EdgeInsets.only(top: 6),
             decoration: BoxDecoration(
-              border: Border.all(color: c.outlineVariant),
+              color: c.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(12),
             ),
             child: Column(
               children: [
                 for (final suggestion in _suggestions.take(4))
-                  ListTile(
+                  DirectoryListTile(
                     dense: true,
                     leading: const Icon(Icons.place_outlined, size: 18),
                     title: Text(

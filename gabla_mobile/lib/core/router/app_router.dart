@@ -1,3 +1,16 @@
+import '../../features/education/education_browse.dart';
+import '../../features/education/education_data.dart';
+import '../../features/education/education_manage.dart';
+import '../../features/professionals/professional_data.dart';
+import '../../features/professionals/professional_discovery.dart';
+import '../../features/professionals/professional_manage.dart';
+import '../../features/professionals/professional_profile.dart';
+import '../../features/guest_houses/domain/guest_house.dart';
+import '../../features/guest_houses/presentation/guest_house_booking_screen.dart';
+import '../../features/guest_houses/presentation/guest_house_browse_screen.dart';
+import '../../features/guest_houses/presentation/guest_house_host_screen.dart';
+import '../../features/renting/presentation/provider_rentals_screen.dart';
+import '../theme/form_style.dart';
 import '../../features/community/presentation/event_ticket_screens.dart';
 import '../sharing/share_links.dart';
 import '../../features/community/presentation/community_screens.dart';
@@ -12,8 +25,10 @@ import '../../features/nearby/presentation/nearby_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../network/network_providers.dart';
 import '../../features/auth/application/session_controller.dart';
 import '../../features/auth/presentation/login_screen.dart';
+import '../../features/coins/coin_wallet.dart';
 import '../../features/auth/presentation/welcome_screen.dart';
 import '../../features/bus/application/bus_providers.dart';
 import '../../features/bus/presentation/bus_home_screen.dart';
@@ -37,12 +52,22 @@ import '../../features/profile/presentation/profile_screen.dart';
 import '../../features/provider/presentation/listing_form_screen.dart';
 import '../../features/provider/presentation/provider_detail_screen.dart';
 import '../../features/provider/presentation/provider_onboarding_screen.dart';
+import '../../features/ride/presentation/payment_methods_screen.dart';
+import '../../features/ride/presentation/ride_about_screen.dart';
+import '../../features/ride/presentation/ride_history_screen.dart';
+import '../../features/ride/presentation/ride_profile_screen.dart';
 import '../../features/ride/presentation/ride_screen.dart';
+import '../../features/ride/presentation/saved_locations_screen.dart';
 import '../../features/search/presentation/search_results_screen.dart';
 import '../../features/settings/presentation/appearance_screen.dart';
 import '../../features/renting/presentation/renting_home_screen.dart';
 import '../../features/renting/presentation/renting_map_screen.dart';
 import '../../features/services/presentation/services_screen.dart';
+import '../../features/venues/venue_bookings.dart';
+import '../../features/venues/venue_browse.dart';
+import '../../features/venues/venue_data.dart';
+import '../../features/venues/venue_detail.dart';
+import '../../features/venues/venue_host.dart';
 import '../../features/videoFeed/presentation/video_feed_screen.dart';
 import '../../features/shop/presentation/product_detail_screen.dart';
 import '../../features/shop/presentation/shop_categories_screen.dart';
@@ -52,7 +77,27 @@ import '../../features/shop/presentation/shop_screen.dart';
 /// Pages that only make sense signed in - mirrors `SIGNED_IN_ONLY` in
 /// `public_app/src/App.jsx`. Anything under these paths bounces to
 /// `/login?next=<path>` when there is no session.
-const _signedInOnly = ['/profile', '/orders', '/welcome', '/events/tickets'];
+const _signedInOnly = [
+  '/profile',
+  '$stayRoot/bookings',
+  '$venueRoot/bookings',
+  '/orders',
+  '/welcome',
+  '/events/tickets',
+  '/ride/profile',
+];
+
+/// Path prefix -> the admin "Module Control" flag that gates it (see
+/// `GET /settings/modules`, mirrored by `public_app/src/lib/modules.js`).
+/// A disabled module bounces to `/home` instead of opening.
+const _modulePrefixes = {
+  '/shop': 'shop',
+  '/services': 'services',
+  '/bus': 'bus',
+  '/ride': 'ride',
+  '/jobs': 'jobs',
+  '/events': 'events',
+};
 
 /// Rebuilds the router (and so re-evaluates `redirect`) whenever sign-in
 /// state flips, same effect as the web app's `SessionGuard` listening for
@@ -62,9 +107,33 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   ref.listen(isSignedInProvider, (_, value) => authChange.value = value);
   ref.onDispose(authChange.dispose);
 
+  // Defaults to everything on so nothing is blocked before the fetch resolves (or if it fails) -
+  // a missed admin toggle staying reachable for a moment is harmless; wrongly blocking one isn't.
+  final modulesChange = ValueNotifier<Map<String, bool>>(
+    const {
+      'shop': true,
+      'services': true,
+      'bus': true,
+      'ride': true,
+      'jobs': true,
+      'events': true,
+    },
+  );
+  ref.onDispose(modulesChange.dispose);
+  ref
+      .read(apiClientProvider)
+      .get<Map<String, dynamic>>('/settings/modules')
+      .then((flags) {
+        modulesChange.value = {
+          ...modulesChange.value,
+          ...flags.map((key, value) => MapEntry(key, value == true)),
+        };
+      })
+      .catchError((_) {});
+
   return GoRouter(
     initialLocation: '/home',
-    refreshListenable: authChange,
+    refreshListenable: Listenable.merge([authChange, modulesChange]),
     redirect: (context, state) {
       final path = state.uri.path;
       final needsAuth = _signedInOnly.any(
@@ -73,6 +142,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       if (needsAuth && !authChange.value) {
         return Uri(path: '/login', queryParameters: {'next': path}).toString();
       }
+      final disabledModule = _modulePrefixes.entries.firstWhere(
+        (e) =>
+            (path == e.key || path.startsWith('${e.key}/')) &&
+            modulesChange.value[e.value] == false,
+        orElse: () => const MapEntry('', ''),
+      );
+      if (disabledModule.key.isNotEmpty) return '/home';
       return null;
     },
     routes: [
@@ -105,17 +181,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ),
         GoRoute(
           path: '/$kind/new',
-          builder: (c, s) => CommunityEditorScreen(
+          builder: (c, s) => GablaFormSurface(child: CommunityEditorScreen(
             kind: kind,
             workerPost:
                 kind == 'jobs' &&
                 s.uri.queryParameters['type'] == 'seeking_work',
-          ),
+          )),
         ),
         GoRoute(
           path: '/$kind/edit/:id',
-          builder: (c, s) =>
-              CommunityEditorScreen(kind: kind, id: s.pathParameters['id']!),
+          builder: (c, s) => GablaFormSurface(child: CommunityEditorScreen(kind: kind, id: s.pathParameters['id']!)),
         ),
         GoRoute(
           path: '/$kind/p/:id',
@@ -136,17 +211,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         redirect: (c, s) => ref.read(isSignedInProvider)
             ? null
             : '/login?next=${Uri.encodeComponent(s.uri.toString())}',
-        builder: (c, s) => EventTicketCheckout(
+        builder: (c, s) => GablaFormSurface(child: EventTicketCheckout(
           eventId: s.pathParameters['id']!,
           price: int.tryParse(s.uri.queryParameters['price'] ?? '') ?? 0,
-        ),
+        )),
       ),
       GoRoute(
         path: '/events/p/:id/door',
         redirect: (c, s) => ref.read(isSignedInProvider)
             ? null
             : '/login?next=${Uri.encodeComponent(s.uri.toString())}',
-        builder: (c, s) => EventDoorScreen(id: s.pathParameters['id']!),
+        builder: (c, s) => GablaFormSurface(child: EventDoorScreen(id: s.pathParameters['id']!)),
       ),
       GoRoute(
         path: '/jobs/applications',
@@ -212,8 +287,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/provider/onboarding',
-        builder: (c, s) =>
-            ProviderOnboardingScreen(token: s.uri.queryParameters['token']),
+        builder: (c, s) => GablaFormSurface(child: ProviderOnboardingScreen(token: s.uri.queryParameters['token'])),
       ),
       GoRoute(
         path: '/login',
@@ -221,7 +295,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/welcome',
-        builder: (c, s) => WelcomeScreen(next: s.uri.queryParameters['next']),
+        builder: (c, s) => GablaFormSurface(child: WelcomeScreen(next: s.uri.queryParameters['next'])),
       ),
       GoRoute(path: '/home', builder: (c, s) => const HomeScreen()),
       GoRoute(
@@ -247,7 +321,72 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/profile/promotion-new',
-        builder: (c, s) => const PromotionCreateScreen(),
+        builder: (c, s) => GablaFormSurface(child: const PromotionCreateScreen()),
+      ),
+      GoRoute(
+        path: coinWalletPath,
+        builder: (c, s) => const CoinWalletScreen(),
+      ),
+      GoRoute(
+        path: '/profile/products',
+        builder: (c, s) => const WorkspaceScreen(section: 'products'),
+      ),
+      GoRoute(
+        path: '/profile/services',
+        builder: (c, s) => const ProviderServicesScreen(),
+      ),
+      GoRoute(
+        path: educationManageRoot,
+        builder: (_, _) => const EducationManageScreen(),
+      ),
+      GoRoute(
+        path: '$educationManageRoot/:id',
+        builder: (_, state) =>
+            EducationManageDetailScreen(id: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: professionalManageRoot,
+        builder: (context, state) => const ProfessionalManageScreen(),
+      ),
+      GoRoute(
+        path: '$professionalManageRoot/:id',
+        builder: (context, state) =>
+            ManageProfessionalScreen(id: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: venueHostRoot,
+        builder: (context, state) => const VenueHostScreen(),
+      ),
+      GoRoute(
+        path: '$venueHostRoot/bookings',
+        builder: (context, state) => const VenueBookingsScreen(host: true),
+      ),
+      GoRoute(
+        path: stayHostRoot,
+        builder: (context, state) => const GuestHouseHostScreen(),
+      ),
+      GoRoute(
+        path: '$stayHostRoot/bookings',
+        builder: (context, state) => const GuestHouseBookingsScreen(host: true),
+      ),
+      GoRoute(
+        path: '/profile/services/rentals',
+        builder: (c, s) => const ProviderRentalsScreen(),
+      ),
+      GoRoute(
+        path: '/profile/services/rentals/new',
+        builder: (c, s) => const GablaFormSurface(
+          child: ListingFormScreen(rentalOnly: true),
+        ),
+      ),
+      GoRoute(
+        path: '/profile/services/rentals/:listingId/edit',
+        builder: (c, s) => GablaFormSurface(
+          child: ListingFormScreen(
+            rentalOnly: true,
+            listingId: s.pathParameters['listingId'],
+          ),
+        ),
       ),
       GoRoute(
         path: '/profile/listings',
@@ -256,6 +395,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/profile/business',
         builder: (c, s) => const WorkspaceScreen(section: 'business'),
+      ),
+      GoRoute(
+        path: '/profile/gallery',
+        builder: (c, s) => const WorkspaceScreen(section: 'gallery'),
       ),
       GoRoute(
         path: '/profile/wallet',
@@ -301,19 +444,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/profile/listings/new',
-        builder: (c, s) => ListingFormScreen(
+        builder: (c, s) => GablaFormSurface(child: ListingFormScreen(
           initialType: switch (s.uri.queryParameters['type']) {
             'product' => 'product',
             'service' => 'service',
             _ => null,
           },
           initialCategoryId: s.uri.queryParameters['categoryId'],
-        ),
+        )),
       ),
       GoRoute(
         path: '/profile/listings/:listingId/edit',
-        builder: (c, s) =>
-            ListingFormScreen(listingId: s.pathParameters['listingId']),
+        builder: (c, s) => GablaFormSurface(child: ListingFormScreen(listingId: s.pathParameters['listingId'], initialType: s.uri.queryParameters['type'] == 'product' ? 'product' : null)),
       ),
       GoRoute(
         path: '/search',
@@ -323,15 +465,111 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/cart', builder: (c, s) => const CartScreen()),
       GoRoute(
         path: '/checkout',
-        builder: (c, s) => CheckoutScreen(
+        builder: (c, s) => GablaFormSurface(child: CheckoutScreen(
           quickBuyId: s.uri.queryParameters['buy'],
           initialPaymentMethod: s.uri.queryParameters['payment'] == 'online'
               ? 'online'
               : 'cash',
-        ),
+        )),
       ),
       GoRoute(path: '/orders', builder: (c, s) => const MyOrdersScreen()),
       GoRoute(path: '/services', builder: (c, s) => const ServicesScreen()),
+      GoRoute(
+        path: educationRoot,
+        builder: (_, _) => const EducationBrowseScreen(),
+      ),
+      GoRoute(
+        path: '$educationRoot/institution/:id',
+        builder: (_, state) =>
+            EducationDetailScreen(id: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: '$educationRoot/institution/:id/contact',
+        redirect: (_, state) => ref.read(isSignedInProvider)
+            ? null
+            : Uri(
+                path: '/login',
+                queryParameters: {'next': state.uri.path},
+              ).toString(),
+        builder: (_, state) =>
+            EducationContactScreen(id: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: venueRoot,
+        builder: (context, state) => const VenueBrowseScreen(),
+      ),
+      GoRoute(
+        path: '$venueRoot/site/:id',
+        builder: (context, state) => VenueDetailScreen(
+          id: state.pathParameters['id']!,
+          initialWindow: readVenueWindow(state.uri.queryParameters),
+        ),
+      ),
+      GoRoute(
+        path: '$venueRoot/site/:id/contact',
+        redirect: (context, state) => ref.read(isSignedInProvider)
+            ? null
+            : Uri(
+                path: '/login',
+                queryParameters: {'next': state.uri.path},
+              ).toString(),
+        builder: (context, state) =>
+            VenueContactScreen(id: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: '$venueRoot/bookings',
+        builder: (context, state) => const VenueBookingsScreen(),
+      ),
+      GoRoute(
+        path: professionalRoot,
+        builder: (context, state) => const ProfessionalsScreen(),
+      ),
+      GoRoute(
+        path: '$professionalRoot/directory',
+        builder: (context, state) => ProfessionalDirectoryScreen(
+          profession: state.uri.queryParameters['key'] ?? '',
+          title: state.uri.queryParameters['name'] ?? 'Professionals',
+        ),
+      ),
+      GoRoute(
+        path: '$professionalRoot/profile/:id',
+        builder: (context, state) => ProfessionalProfileScreen(
+          id: state.pathParameters['id']!,
+          serviceId: state.uri.queryParameters['service'],
+        ),
+      ),
+      GoRoute(
+        path: '$professionalRoot/profile/:id/contact',
+        redirect: (context, state) => ref.read(isSignedInProvider)
+            ? null
+            : Uri(
+                path: '/login',
+                queryParameters: {'next': state.uri.path},
+              ).toString(),
+        builder: (context, state) =>
+            ProfessionalContactScreen(id: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: stayRoot,
+        builder: (context, state) => const GuestHouseBrowseScreen(),
+      ),
+      GoRoute(
+        path: '$stayRoot/bookings',
+        builder: (context, state) => const GuestHouseBookingsScreen(),
+      ),
+      GoRoute(
+        path: '$stayRoot/site/:id',
+        builder: (context, state) =>
+            GuestHouseDetailScreen(siteId: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: '$stayRoot/site/:id/book',
+        redirect: (context, state) => ref.read(isSignedInProvider)
+            ? null
+            : Uri(path: '/login', queryParameters: {'next': state.uri.path}).toString(),
+        builder: (context, state) =>
+            GuestHouseBookingScreen(siteId: state.pathParameters['id']!),
+      ),
       GoRoute(
         path: '/services/renting',
         builder: (c, s) => const RentingMapScreen(),
@@ -345,6 +583,26 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (c, s) => const VideoFeedScreen(),
       ),
       GoRoute(path: '/ride', builder: (c, s) => const RideScreen()),
+      GoRoute(
+        path: '/ride/profile',
+        builder: (c, s) => const RideProfileScreen(),
+      ),
+      GoRoute(
+        path: '/ride/profile/saved-locations',
+        builder: (c, s) => const SavedLocationsScreen(),
+      ),
+      GoRoute(
+        path: '/ride/profile/history',
+        builder: (c, s) => const RideHistoryScreen(),
+      ),
+      GoRoute(
+        path: '/ride/profile/payment-methods',
+        builder: (c, s) => const PaymentMethodsScreen(),
+      ),
+      GoRoute(
+        path: '/ride/profile/about',
+        builder: (c, s) => const RideAboutScreen(),
+      ),
       GoRoute(path: '/shop', builder: (c, s) => const ShopScreen()),
       GoRoute(
         path: '/shop/categories',
@@ -410,7 +668,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/bus/trip/:tripId',
-        builder: (c, s) => BusTripScreen(tripId: s.pathParameters['tripId']!),
+        builder: (c, s) => GablaFormSurface(child: BusTripScreen(tripId: s.pathParameters['tripId']!)),
       ),
       GoRoute(
         path: '/bus/tickets',
@@ -423,12 +681,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/bus/onboarding',
-        builder: (c, s) =>
-            BusOnboardingScreen(token: s.uri.queryParameters['token']),
+        builder: (c, s) => GablaFormSurface(child: BusOnboardingScreen(token: s.uri.queryParameters['token'])),
       ),
       GoRoute(
         path: '/bus/operator/login',
-        builder: (c, s) => const BusOperatorLoginScreen(),
+        builder: (c, s) => GablaFormSurface(child: const BusOperatorLoginScreen()),
       ),
       GoRoute(
         path: '/bus/operator',

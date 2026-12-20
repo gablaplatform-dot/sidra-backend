@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../../core/widgets/directory_widgets.dart';
 import '../../../core/location/google_route_map.dart';
 import '../../../core/mobility/mobility_layout.dart';
 import '../../../core/widgets/async_value_view.dart';
@@ -43,7 +44,7 @@ class BusParkScreen extends ConsumerWidget {
           if (p['description'] != null)
             Text('${p['description']}', style: const TextStyle(height: 1.5)),
           if (p['parkAddress'] != null)
-            ListTile(
+            DirectoryListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.location_on_outlined),
               title: Text('${p['parkAddress']}'),
@@ -61,7 +62,7 @@ class BusParkScreen extends ConsumerWidget {
             style: Theme.of(context).textTheme.titleLarge,
           ),
           for (final r in p['routes'] as List? ?? [])
-            ListTile(
+            DirectoryListTile(
               contentPadding: EdgeInsets.zero,
               title: Text('${r['originName']} → ${r['destinationName']}'),
               subtitle: Text('${r['boardingPoint'] ?? p['parkName'] ?? ''}'),

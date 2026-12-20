@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/widgets/directory_widgets.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/widgets/page_band.dart';
 import '../../categories/domain/category.dart';
@@ -45,10 +46,12 @@ class WorkspaceListings extends ConsumerStatefulWidget {
     super.key,
     required this.rows,
     required this.onRemove,
+    this.productsOnly = false,
   });
 
   final List<Map<String, dynamic>> rows;
   final ValueChanged<Map<String, dynamic>> onRemove;
+  final bool productsOnly;
 
   @override
   ConsumerState<WorkspaceListings> createState() => _WorkspaceListingsState();
@@ -147,26 +150,25 @@ class _WorkspaceListingsState extends ConsumerState<WorkspaceListings> {
         .where((row) => row['type'] == 'product')
         .length;
     final serviceCount = widget.rows.length - productCount;
-    final kind =
-        _kind ??
-        (productCount == 0 && serviceCount > 0 ? 'service' : 'product');
+    final kind = widget.productsOnly
+        ? 'product'
+        : _kind ??
+              (productCount == 0 && serviceCount > 0 ? 'service' : 'product');
     final product = kind == 'product';
     final path = product ? '/product-categories' : '/service-categories';
     final tree = workspaceItems(
       ref.watch(workspaceDataProvider(path)).valueOrNull,
     ).map(Category.fromJson).toList();
-    // Renting listings can only be created under the provider's own assigned business category
-    // (see ServiceCategoryService#getNestedCategories' scopedProductTree pruning on the backend),
-    // so the shortcut below only ever shows for a provider actually eligible to list rentals -
-    // sourced from their own scoped tree, not the public /service-categories list.
-    final myServiceTree = workspaceItems(
-      ref.watch(workspaceDataProvider('/service-categories/mine')).valueOrNull,
-    ).map(Category.fromJson).toList();
-    final rentingCategoryId = _categoryPaths(myServiceTree)
-        .map((p) => p.node)
-        .where((n) => n.name == 'Renting')
-        .firstOrNull
-        ?.id;
+    final myServiceTree = widget.productsOnly
+        ? <Category>[]
+        : workspaceItems(
+            ref
+                .watch(workspaceDataProvider('/service-categories/mine'))
+                .valueOrNull,
+          ).map(Category.fromJson).toList();
+    final rentingCategoryId = _categoryPaths(
+      myServiceTree,
+    ).map((p) => p.node).where((n) => n.name == 'Renting').firstOrNull?.id;
     final paths = _categoryPaths(tree).toList();
     final categories = {
       '': 'All categories',
@@ -220,7 +222,10 @@ class _WorkspaceListingsState extends ConsumerState<WorkspaceListings> {
         PageBand(
           color: colors.surfaceContainerLow,
           children: [
-            Text('My listings', style: theme.textTheme.headlineSmall),
+            Text(
+              widget.productsOnly ? 'My products' : 'My listings',
+              style: theme.textTheme.headlineSmall,
+            ),
             const SizedBox(height: 12),
             Wrap(
               spacing: 8,
@@ -249,31 +254,33 @@ class _WorkspaceListingsState extends ConsumerState<WorkspaceListings> {
                         ),
               ],
             ),
-            const SizedBox(height: 16),
-            SegmentedButton<String>(
-              segments: [
-                ButtonSegment(
-                  value: 'product',
-                  label: Text(
-                    'Products ($productCount)',
-                    textAlign: TextAlign.center,
+            if (!widget.productsOnly) ...[
+              const SizedBox(height: 16),
+              SegmentedButton<String>(
+                segments: [
+                  ButtonSegment(
+                    value: 'product',
+                    label: Text(
+                      'Products ($productCount)',
+                      textAlign: TextAlign.center,
+                    ),
                   ),
-                ),
-                ButtonSegment(
-                  value: 'service',
-                  label: Text(
-                    'Services ($serviceCount)',
-                    textAlign: TextAlign.center,
+                  ButtonSegment(
+                    value: 'service',
+                    label: Text(
+                      'Services ($serviceCount)',
+                      textAlign: TextAlign.center,
+                    ),
                   ),
-                ),
-              ],
-              selected: {kind},
-              showSelectedIcon: false,
-              onSelectionChanged: (selection) => setState(() {
-                _kind = selection.single;
-                _resetFilters();
-              }),
-            ),
+                ],
+                selected: {kind},
+                showSelectedIcon: false,
+                onSelectionChanged: (selection) => setState(() {
+                  _kind = selection.single;
+                  _resetFilters();
+                }),
+              ),
+            ],
           ],
         ),
         PageBand(
@@ -345,7 +352,11 @@ class _WorkspaceListingsState extends ConsumerState<WorkspaceListings> {
           color: colors.surface,
           children: [
             Text(
-              '${rows.length} ${isRentingFilter ? 'rentals' : product ? 'products' : 'services'}',
+              '${rows.length} ${isRentingFilter
+                  ? 'rentals'
+                  : product
+                  ? 'products'
+                  : 'services'}',
               style: theme.textTheme.labelLarge,
             ),
             const SizedBox(height: 12),
@@ -430,7 +441,11 @@ class _ListingCard extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.labelSmall?.copyWith(
-              color: status == 'suspended' ? colors.error : colors.primary,
+              color: grid
+                  ? (status == 'suspended' ? colors.error : colors.primary)
+                  : (status == 'suspended'
+                        ? const Color(0xFF9F2935)
+                        : directoryMuted),
             ),
           ),
           const SizedBox(height: 4),
@@ -438,10 +453,13 @@ class _ListingCard extends StatelessWidget {
             listing.name,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.titleSmall,
+            style: theme.textTheme.titleSmall?.copyWith(
+              color: grid ? colors.onSurface : directoryInk,
+            ),
           ),
           Text(
             listing.price > 0 ? formatUgx(listing.price) : 'Contact for price',
+            style: grid ? null : const TextStyle(color: directoryInk),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
@@ -450,19 +468,22 @@ class _ListingCard extends StatelessWidget {
               listing.description!,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodySmall,
+              style: theme.textTheme.bodySmall?.copyWith(color: directoryMuted),
             ),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               IconButton(
                 tooltip: 'Edit listing',
-                onPressed: () =>
-                    context.push('/profile/listings/${listing.id}/edit'),
+                color: grid ? null : directoryMuted,
+                onPressed: () => context.push(
+                  '/profile/listings/${listing.id}/edit${listing.type == 'product' ? '?type=product' : ''}',
+                ),
                 icon: const Icon(Icons.edit_outlined, size: 19),
               ),
               PopupMenuButton<String>(
                 tooltip: 'Listing actions',
+                iconColor: grid ? null : directoryMuted,
                 onSelected: (action) {
                   if (action == 'view') {
                     context.push('/shop/product/${listing.id}');
@@ -489,6 +510,9 @@ class _ListingCard extends StatelessWidget {
     );
     return Card(
       margin: EdgeInsets.zero,
+      color: grid ? null : Colors.white,
+      elevation: grid ? null : 0,
+      shape: grid ? null : directoryRowShape,
       clipBehavior: Clip.antiAlias,
       child: grid
           ? Column(

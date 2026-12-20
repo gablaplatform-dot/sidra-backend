@@ -20,10 +20,12 @@ class RideDriver {
     this.lat,
     this.lng,
     this.name,
+    this.avatarUrl,
     this.phone,
     this.vehicleModel,
     this.licensePlate,
     this.ratingAvg,
+    this.completedTripsCount,
   });
 
   factory RideDriver.fromJson(Map<String, dynamic> json) {
@@ -31,21 +33,25 @@ class RideDriver {
     return RideDriver(
       lat: asNum(json['lat'])?.toDouble(),
       lng: asNum(json['lng'])?.toDouble(),
-      name: contact?['name'] as String?,
+      name: json['name'] as String?,
+      avatarUrl: json['avatarUrl'] as String?,
       phone: contact?['phone'] as String?,
       vehicleModel: json['vehicleModel'] as String?,
       licensePlate: json['licensePlate'] as String?,
       ratingAvg: asNum(json['ratingAvg'])?.toDouble(),
+      completedTripsCount: asInt(json['completedTripsCount']),
     );
   }
 
   final double? lat;
   final double? lng;
   final String? name;
+  final String? avatarUrl;
   final String? phone;
   final String? vehicleModel;
   final String? licensePlate;
   final double? ratingAvg;
+  final int? completedTripsCount;
 }
 
 /// A ride-hailing trip, from `/rides/estimate` through to completion.
@@ -63,6 +69,11 @@ class RideTrip {
     this.routePolyline,
     this.pickup,
     this.dropoff,
+    this.riderConfirmedAt,
+    this.acceptedAt,
+    this.driverName,
+    this.requestedAt,
+    this.completedAt,
   });
 
   factory RideTrip.fromJson(Map<String, dynamic> json) => RideTrip(
@@ -83,6 +94,11 @@ class RideTrip {
         ? RideDriver.fromJson(json['driver'] as Map<String, dynamic>)
         : null,
     routePolyline: json['routePolyline'] as String?,
+    riderConfirmedAt: json['riderConfirmedAt'] as String?,
+    acceptedAt: json['acceptedAt'] as String?,
+    driverName: json['driverName'] as String?,
+    requestedAt: json['requestedAt'] as String?,
+    completedAt: json['completedAt'] as String?,
   );
 
   final String id;
@@ -95,7 +111,17 @@ class RideTrip {
   final RideDriver? driver;
   final String? routePolyline;
   final RideLocation? pickup, dropoff;
+  // Both null until the rider confirms the auto-matched driver, then null until that driver
+  // actually taps Accept - a "matched" trip spans both moments, so neither is redundant with
+  // `status`. Mirrors the same distinction in `public_app/src/pages/Ride.jsx`.
+  final String? riderConfirmedAt;
+  final String? acceptedAt;
+  final String? driverName;
+  final String? requestedAt;
+  final String? completedAt;
 
   bool get isTerminal => terminalRideStatuses.contains(status);
   bool get isCancellable => cancellableRideStatuses.contains(status);
+  bool get isAwaitingDriverAcceptance =>
+      status == 'matched' && acceptedAt == null;
 }

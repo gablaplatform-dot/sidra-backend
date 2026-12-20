@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/widgets/directory_widgets.dart';
 import '../../../core/discovery/discovery_widgets.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../shop/presentation/commerce_widgets.dart';
@@ -41,18 +42,29 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
       body: ListView(
         padding: const EdgeInsets.all(18),
         children: [
-          TextField(
+          DirectorySearch(
             controller: _controller,
             autofocus: _query.isEmpty,
+            hint: 'Products, services or businesses',
+            onChanged: (_) => setState(() {}),
             onSubmitted: (_) => _search(),
-            textInputAction: TextInputAction.search,
-            decoration: InputDecoration(
-              hintText: 'Products, services or businesses',
-              prefixIcon: const Icon(Icons.search),
-              suffixIcon: IconButton(
+            onClear: () {
+              _controller.clear();
+              _search();
+            },
+            trailing: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 5),
+              child: IconButton(
                 tooltip: 'Search',
+                style: IconButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  backgroundColor: directoryInk,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
                 onPressed: _search,
-                icon: const Icon(Icons.arrow_forward),
+                icon: const Icon(Icons.arrow_forward, size: 20),
               ),
             ),
           ),
@@ -64,24 +76,26 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
                   'Discover a good find, a trusted professional, or a business nearby.',
             ),
             const CommerceTitle('Start exploring'),
-            for (final item in [
-              ('Shop products', '/shop', Icons.shopping_bag_outlined),
-              ('Explore services', '/services', Icons.design_services_outlined),
-              ('Search nearby', '/nearby', Icons.map_outlined),
-            ])
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: ListTile(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  tileColor: Theme.of(context).colorScheme.surfaceContainerLow,
-                  leading: Icon(item.$3),
-                  title: Text(item.$1),
-                  trailing: const Icon(Icons.arrow_forward),
-                  onTap: () => context.push(item.$2),
-                ),
+            DirectoryPanel(
+              child: Column(
+                children: [
+                  for (final item in [
+                    ('Shop products', '/shop', Icons.shopping_bag_outlined),
+                    (
+                      'Explore services',
+                      '/services',
+                      Icons.design_services_outlined,
+                    ),
+                    ('Search nearby', '/nearby', Icons.map_outlined),
+                  ])
+                    DirectoryListTile(
+                      leading: Icon(item.$3),
+                      title: Text(item.$1),
+                      onTap: () => context.push(item.$2),
+                    ),
+                ],
               ),
+            ),
           ] else ...[
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
