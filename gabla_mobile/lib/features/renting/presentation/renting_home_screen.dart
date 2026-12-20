@@ -1,8 +1,10 @@
+import '../../../core/theme/form_style.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/font_group.dart';
+import '../../coins/coin_wallet.dart';
 import '../../ride/data/device_location_service.dart';
 import '../../shop/presentation/commerce_widgets.dart' show CommerceEmpty, CommerceLoading;
 import '../application/renting_providers.dart';
@@ -77,6 +79,7 @@ class _RentingHomeScreenState extends ConsumerState<RentingHomeScreen> {
         surfaceTintColor: RentingColors.cream,
         title: const Text('Renting'),
         actions: [
+          const CoinBalance(),
           IconButton(
             tooltip: 'Map view',
             onPressed: () => context.push('/services/renting'),
@@ -117,6 +120,8 @@ class _RentingHomeScreenState extends ConsumerState<RentingHomeScreen> {
                         prefixIcon: Icon(Icons.search, color: RentingColors.accent),
                         hintText: 'Try Ntinda, Kisaasi or Entebbe',
                         border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
                         isDense: true,
                         contentPadding: EdgeInsets.symmetric(vertical: 14),
                       ),
@@ -273,12 +278,12 @@ void openRentingFilterSheet(
   showModalBottomSheet(
     context: context,
     isScrollControlled: true,
-    backgroundColor: Colors.white,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-    ),
+    backgroundColor: GablaFormSurface.paper,
+    shape: GablaFormSurface.sheetShape,
     showDragHandle: true,
-    builder: (_) => RentingFilterSheet(initial: current, onApply: notifier.applyFilters),
+    builder: (_) => GablaFormSurface(
+      child: RentingFilterSheet(initial: current, onApply: notifier.applyFilters),
+    ),
   );
 }
 
@@ -362,15 +367,7 @@ class _RentingFilterSheetState extends State<RentingFilterSheet> {
                   child: TextField(
                     controller: _minPrice,
                     keyboardType: TextInputType.number,
-                    decoration: InputDecoration(
-                      labelText: 'Minimum rent',
-                      filled: true,
-                      fillColor: Colors.grey.shade100,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide.none,
-                      ),
-                    ),
+                    decoration: const InputDecoration(labelText: 'Minimum rent'),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -378,15 +375,7 @@ class _RentingFilterSheetState extends State<RentingFilterSheet> {
                   child: TextField(
                     controller: _maxPrice,
                     keyboardType: TextInputType.number,
-                    decoration: InputDecoration(
-                      labelText: 'Maximum rent',
-                      filled: true,
-                      fillColor: Colors.grey.shade100,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide.none,
-                      ),
-                    ),
+                    decoration: const InputDecoration(labelText: 'Maximum rent'),
                   ),
                 ),
               ],

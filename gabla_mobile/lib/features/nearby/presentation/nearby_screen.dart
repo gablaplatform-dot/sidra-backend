@@ -1,3 +1,4 @@
+import '../../../core/widgets/async_value_view.dart';
 import '../../../core/location/map_mode.dart';
 import '../../../core/location/google_place_picker.dart';
 import 'nearby_search_chrome.dart';
@@ -322,7 +323,7 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen> {
 
   Widget _emptyContent(NearbyState state) {
     if (state.result.isLoading) {
-      return const Center(child: CircularProgressIndicator());
+      return const PageLoadingPlaceholder();
     }
     if (state.result.hasError) {
       final error = state.result.error;
@@ -634,17 +635,16 @@ class _ResultCard extends StatelessWidget {
     return Semantics(
       selected: selected,
       child: Material(
-        color: c.surfaceContainerLow,
+        color: selected ? c.primaryContainer : c.surfaceContainerLow,
         borderRadius: BorderRadius.circular(editorial ? 8 : 24),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onPick,
           child: Container(
             decoration: BoxDecoration(
-              border: Border.all(
-                color: selected ? c.primary : c.outlineVariant,
-                width: selected ? 2 : 1,
-              ),
+              border: selected && photo
+                  ? Border.all(color: c.primary, width: 2)
+                  : null,
               borderRadius: BorderRadius.circular(editorial ? 8 : 24),
             ),
             child: photo

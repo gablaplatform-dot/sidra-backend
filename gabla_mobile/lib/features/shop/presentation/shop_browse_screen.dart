@@ -285,7 +285,7 @@ class _ShopBrowseScreenState extends ConsumerState<ShopBrowseScreen> {
   /// behind a labelled control (a full-width field, a "Filters" button, a
   /// sort chip), which ate a few rows of vertical space even when nothing
   /// was active. Collapsed to icons; tapping search "sketches out" into the
-  /// real field via the [AnimatedSize] around it in [build].
+  /// real field with a short size transition when motion is enabled.
   Widget _iconAction({
     required IconData icon,
     required String tooltip,
@@ -527,12 +527,7 @@ class _ShopBrowseScreenState extends ConsumerState<ShopBrowseScreen> {
                       ),
                     ],
                     const SizedBox(height: 16),
-                    AnimatedSize(
-                      duration: MediaQuery.disableAnimationsOf(context)
-                          ? Duration.zero
-                          : const Duration(milliseconds: 220),
-                      curve: Curves.easeOutCubic,
-                      alignment: Alignment.topCenter,
+                    _BrowseSearchSize(
                       child: _searchOpen
                           ? Row(
                               key: const ValueKey('search-open'),
@@ -1209,6 +1204,24 @@ class _ShopFilterSheetState extends ConsumerState<ShopFilterSheet> {
           ),
         ),
       ],
+    );
+  }
+}
+
+
+class _BrowseSearchSize extends StatelessWidget {
+  const _BrowseSearchSize({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.topCenter,
+      child: child,
     );
   }
 }

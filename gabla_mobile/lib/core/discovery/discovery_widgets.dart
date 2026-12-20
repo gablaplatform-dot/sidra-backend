@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
+import '../widgets/directory_widgets.dart';
 import '../motion/design_transitions.dart';
 import '../theme/app_theme_style.dart';
 import '../theme/font_group.dart';
@@ -135,128 +137,62 @@ class DiscoveryHeader extends ConsumerWidget {
   }
 }
 
-class ProviderDiscoveryCard extends ConsumerWidget {
+class ProviderDiscoveryCard extends StatelessWidget {
   const ProviderDiscoveryCard({super.key, required this.provider});
   final ProviderSummary provider;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
-    child: InkWell(
-      onTap: () => context.push('/provider/${provider.id}'),
-      borderRadius: BorderRadius.circular(commerceRadius(commerceStyle(ref))),
-      child: CommercePanel(
-        child: Row(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              child: SizedBox(
-                width: 64,
-                height: 64,
-                child: provider.logoUrl != null
-                    ? CommerceImage(provider.logoUrl)
-                    : ColoredBox(
-                        color: Theme.of(context).colorScheme.primaryContainer,
-                        child: Center(
-                          child: Text(
-                            provider.businessName.isEmpty
-                                ? 'G'
-                                : provider.businessName[0],
-                            style: const TextStyle(fontSize: 26),
-                          ),
-                        ),
-                      ),
-              ),
+  Widget build(BuildContext context) => DirectoryListTile(
+    leading: provider.logoUrl == null
+        ? CircleAvatar(
+            backgroundColor: const Color(0xFFDDEAFF),
+            foregroundColor: const Color(0xFF25569A),
+            child: Text(
+              provider.businessName.isEmpty ? 'G' : provider.businessName[0],
             ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    provider.businessName,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  if (provider.district != null)
-                    Text(
-                      provider.district!,
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                  Text(
-                    provider.ratingCount > 0
-                        ? '★ ${provider.rating?.toStringAsFixed(1) ?? '—'} · ${provider.ratingCount} reviews'
-                        : 'New on Gabla',
-                    style: const TextStyle(fontSize: 11),
-                  ),
-                ],
-              ),
+          )
+        : ClipOval(
+            child: SizedBox.square(
+              dimension: 44,
+              child: CommerceImage(provider.logoUrl),
             ),
-            const Icon(Icons.north_east, size: 18),
-          ],
-        ),
-      ),
+          ),
+    title: Text(provider.businessName),
+    subtitle: Text(
+      [
+        if (provider.district != null) provider.district!,
+        provider.ratingCount > 0
+            ? '★ ${provider.rating?.toStringAsFixed(1) ?? '—'} · ${provider.ratingCount} reviews'
+            : 'New on Gabla',
+      ].join(' · '),
     ),
+    onTap: () => context.push('/provider/${provider.id}'),
   );
 }
 
-class ListingDiscoveryCard extends ConsumerWidget {
+class ListingDiscoveryCard extends StatelessWidget {
   const ListingDiscoveryCard({super.key, required this.product});
   final Product product;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
-    child: InkWell(
-      onTap: () => context.push('/shop/product/${product.id}'),
-      borderRadius: BorderRadius.circular(commerceRadius(commerceStyle(ref))),
-      child: CommercePanel(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: SizedBox(
-                width: 80,
-                height: 90,
-                child: CommerceImage(product.imageUrl),
-              ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    product.name,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  if (product.providerName != null)
-                    Text(
-                      product.providerName!,
-                      style: const TextStyle(fontSize: 11),
-                    ),
-                  const SizedBox(height: 8),
-                  Text(
-                    product.price > 0
-                        ? '${formatUgx(product.price)}${product.bookable ? ' / ${product.booking?.unit.name ?? 'booking'}' : ''}'
-                        : 'Ask for a quote',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                  ),
-                  if (product.bookable)
-                    const Padding(
-                      padding: EdgeInsets.only(top: 6),
-                      child: Text(
-                        'Book online',
-                        style: TextStyle(fontSize: 10),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
+  Widget build(BuildContext context) => DirectoryListTile(
+    leading: ClipRRect(
+      borderRadius: BorderRadius.circular(9),
+      child: SizedBox.square(
+        dimension: 44,
+        child: CommerceImage(product.imageUrl),
       ),
     ),
+    title: Text(product.name),
+    subtitle: Text(
+      [
+        if (product.providerName != null) product.providerName!,
+        product.price > 0
+            ? '${formatUgx(product.price)}${product.bookable ? ' / ${product.booking?.unit.name ?? 'booking'}' : ''}'
+            : 'Ask for a quote',
+        if (product.bookable) 'Book online',
+      ].join(' · '),
+    ),
+    onTap: () => context.push('/shop/product/${product.id}'),
   );
 }

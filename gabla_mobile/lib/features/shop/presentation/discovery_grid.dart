@@ -4,6 +4,7 @@ import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/motion/artwork_hero.dart';
+import '../../../core/widgets/content_shimmer.dart';
 import '../../categories/domain/category.dart';
 import '../../categories/presentation/widgets/category_cover.dart';
 import '../domain/product.dart';
@@ -103,7 +104,7 @@ class _PinState extends State<_Pin> {
             fit: BoxFit.fitWidth,
             cacheWidth: 640,
             frameBuilder: (context, child, frame, synchronous) =>
-                frame == null ? DiscoveryShimmer(child: fallback) : child,
+                frame == null ? ContentShimmer(child: fallback) : child,
             errorBuilder: (_, _, _) => fallback,
           )
         : fallback;
@@ -194,7 +195,7 @@ class DiscoverySkeleton extends StatelessWidget {
         ],
       ),
     );
-    return DiscoveryShimmer(
+    return ContentShimmer(
       child: Padding(
         padding: const EdgeInsets.all(6),
         child: Row(
@@ -205,60 +206,6 @@ class DiscoverySkeleton extends StatelessWidget {
             Expanded(child: Column(children: [card(1), card(3), card(5)])),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class DiscoveryShimmer extends StatefulWidget {
-  const DiscoveryShimmer({super.key, required this.child});
-  final Widget child;
-  @override
-  State<DiscoveryShimmer> createState() => _DiscoveryShimmerState();
-}
-
-class _DiscoveryShimmerState extends State<DiscoveryShimmer>
-    with SingleTickerProviderStateMixin {
-  late final _clock = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1250),
-  );
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context) || !TickerMode.of(context)) {
-      _clock.stop();
-    } else {
-      _clock.repeat();
-    }
-  }
-
-  @override
-  void dispose() {
-    _clock.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (MediaQuery.disableAnimationsOf(context)) return widget.child;
-    return AnimatedBuilder(
-      animation: _clock,
-      child: widget.child,
-      builder: (context, child) => ShaderMask(
-        blendMode: BlendMode.srcATop,
-        shaderCallback: (bounds) => LinearGradient(
-          begin: Alignment(-3 + _clock.value * 6, -.3),
-          end: Alignment(-1 + _clock.value * 6, .3),
-          colors: const [
-            Colors.transparent,
-            Color(0x55FFFFFF),
-            Colors.transparent,
-          ],
-          stops: const [.1, .5, .9],
-        ).createShader(bounds),
-        child: child,
       ),
     );
   }

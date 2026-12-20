@@ -5,6 +5,7 @@ import '../../shop/application/commerce_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/widgets/directory_widgets.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/theme/app_theme_style.dart';
 import '../../auth/application/session_controller.dart';
@@ -463,7 +464,7 @@ class _CheckoutResultView extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: CommercePanel(
-              child: ListTile(
+              child: DirectoryListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(order.providerName ?? 'Seller'),
                 subtitle: Text(
@@ -474,7 +475,7 @@ class _CheckoutResultView extends StatelessWidget {
             ),
           ),
         for (final name in result.failedProviderNames)
-          ListTile(
+          DirectoryListTile(
             title: Text(name),
             subtitle: Text(
               result.failureReasons[name] ??

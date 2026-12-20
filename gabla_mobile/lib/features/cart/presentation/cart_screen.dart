@@ -2,6 +2,7 @@ import '../../../core/widgets/page_band.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/widgets/directory_widgets.dart';
 import '../../../core/theme/app_theme_style.dart';
 import '../../../core/utils/money.dart';
 import '../../shop/domain/product.dart';
@@ -148,7 +149,7 @@ class CartScreen extends ConsumerWidget {
                         },
                       ),
                       for (final entry in cart.entries)
-                        ListTile(
+                        DirectoryListTile(
                           title: Text('Listing ${entry.key}'),
                           trailing: IconButton(
                             tooltip: 'Remove unavailable item',

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/directory_widgets.dart';
 import '../../shop/presentation/commerce_widgets.dart';
 import '../../workspace/presentation/workspace_form.dart';
 
@@ -151,7 +152,7 @@ class BusRouteEditor extends StatelessWidget {
         action: () => _ticket(context),
       ),
       for (final ticket in value['ticketTypes'] as List? ?? [])
-        ListTile(
+        DirectoryListTile(
           contentPadding: EdgeInsets.zero,
           title: Text('${ticket['name']}'),
           subtitle: Text('UGX ${ticket['price']}'),
@@ -256,7 +257,7 @@ class BusRouteEditor extends StatelessWidget {
         ),
       ),
       for (final stop in value['stops'] as List? ?? [])
-        ListTile(
+        DirectoryListTile(
           title: Text('${stop['name']}'),
           subtitle: Text(
             '${stop['offsetMinutes'] ?? 0} minutes from departure',

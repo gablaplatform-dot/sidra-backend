@@ -11,7 +11,6 @@ class GablaStyle {
   static const _blue = Color(0xFF2563EB);
   static const _blueDeep = Color(0xFF1D4ED8);
   static const _navy = Color(0xFF0B2046);
-  static const _muted = Color(0xFF64748B);
 
   static ThemeData light() {
     final base = ThemeData(brightness: Brightness.light, useMaterial3: true);
@@ -54,27 +53,6 @@ class GablaStyle {
           side: const BorderSide(color: Color(0xFFCBD5E1)),
           shape: const StadiumBorder(),
           padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
-        ),
-      ),
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: Colors.white,
-        hintStyle: const TextStyle(color: _muted),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(999),
-          borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(999),
-          borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(999),
-          borderSide: const BorderSide(color: _blue, width: 1.5),
-        ),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 20,
-          vertical: 16,
         ),
       ),
       cardTheme: CardThemeData(
@@ -148,18 +126,6 @@ class GablaStyle {
           padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
           shape: const StadiumBorder(),
           elevation: 0,
-        ),
-      ),
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: surface,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(999),
-          borderSide: const BorderSide(color: Color(0xFF1F2A3D)),
-        ),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 20,
-          vertical: 16,
         ),
       ),
       cardTheme: CardThemeData(

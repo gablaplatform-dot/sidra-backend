@@ -1,3 +1,4 @@
+import '../../../core/widgets/async_value_view.dart';
 import '../../../core/location/map_mode.dart';
 import 'dart:async';
 import 'dart:ui' as ui;
@@ -349,7 +350,7 @@ class _NearbyMapState extends ConsumerState<NearbyMap> {
         ),
     };
     return available.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
+      loading: () => const PageLoadingPlaceholder(),
       error: (_, _) => _unavailable(c),
       data: (configured) => configured
           ? Stack(

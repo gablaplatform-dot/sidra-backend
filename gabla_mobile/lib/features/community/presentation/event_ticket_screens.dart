@@ -1,3 +1,4 @@
+import '../../../core/widgets/async_value_view.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -6,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import '../../../core/widgets/directory_widgets.dart';
 
 import '../../../core/network/network_providers.dart';
 import '../application/community_providers.dart';
@@ -179,7 +181,7 @@ class _EventTicketListScreenState extends ConsumerState<EventTicketListScreen> {
       body: ref
           .watch(provider)
           .when(
-            loading: () => const Center(child: CircularProgressIndicator()),
+            loading: () => const PageLoadingPlaceholder(),
             error: (error, _) => Center(
               child: TextButton(
                 onPressed: () => ref.invalidate(provider),
@@ -202,7 +204,7 @@ class _EventTicketListScreenState extends ConsumerState<EventTicketListScreen> {
                       child: Text('No orders on this page.'),
                     ),
                   for (final order in orders)
-                    ListTile(
+                    DirectoryListTile(
                       leading: const Icon(Icons.confirmation_number_outlined),
                       title: Text('${order['event']['title']}'),
                       subtitle: Text(_eventTime(order['event']['startsAt'])),
@@ -433,7 +435,7 @@ class _EventDoorScreenState extends ConsumerState<EventDoorScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Door check-in')),
       body: event.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const PageLoadingPlaceholder(),
         error: (error, _) => Center(child: Text('$error')),
         data: (post) => ListView(
           padding: const EdgeInsets.all(20),

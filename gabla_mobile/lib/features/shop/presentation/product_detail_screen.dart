@@ -8,12 +8,15 @@ import '../../../core/utils/money.dart';
 import '../../../core/widgets/page_band.dart';
 import '../../../core/motion/design_transitions.dart';
 import '../../cart/application/cart_controller.dart';
+import '../../coins/rental_preview_gate.dart';
 import '../../provider/presentation/provider_contact_panel.dart';
+import '../../renting/listing_role.dart';
 import '../application/shop_providers.dart';
 import '../application/commerce_providers.dart';
 import '../domain/product.dart';
 import 'commerce_widgets.dart';
 import 'product_gallery.dart';
+import 'listing_detail_shimmer.dart';
 import 'product_layout.dart';
 
 final similarProductsProvider = FutureProvider.family<List<Product>, String>(
@@ -68,22 +71,21 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
     final tree =
         ref.watch(p?.type == 'service' ? serviceTreeProvider : productTreeProvider).valueOrNull ??
         [];
-    if (p == null)
+    // Keep a tapped card’s preview visible while its details load.
+    if (fetched.isLoading && p == null) {
+      return const ListingDetailShimmer();
+    }
+    if (p == null) {
       return Scaffold(
         appBar: const CommerceAppBar(title: 'The details'),
-        body: fetched.hasError
-            ? CommerceEmpty(
-                title: 'This find couldn’t be loaded',
-                message: '${fetched.error}',
-                action: 'Try again',
-                onAction: () =>
-                    ref.invalidate(productDetailProvider(widget.listingId)),
-              )
-            : const Padding(
-                padding: EdgeInsets.all(20),
-                child: CommerceLoading(),
-              ),
+        body: CommerceEmpty(
+          title: 'This find couldn’t be loaded',
+          message: '${fetched.error}',
+          action: 'Try again',
+          onAction: () => ref.invalidate(productDetailProvider(widget.listingId)),
+        ),
       );
+    }
     final node = findShopNode(tree, p.categoryId);
     final fields = (node?['effectiveListingFields'] as List? ?? []).cast<Map>();
     final similar = ref.watch(similarProductsProvider(p.id));
@@ -106,14 +108,26 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
     }
 
     if (p.type == 'service') {
-      return _ServiceDetailBody(
+      Widget detail([Widget? feedback]) => _ServiceDetailBody(
         product: p,
         busy: fetched.isLoading,
         categoryName: node?['name']?.toString(),
         fields: fields,
         heroTag: widget.heroTag,
         onPrimary: primary,
+        headerFeedback: feedback,
       );
+      return p.isRental
+          ? RentalPreviewGate(
+              key: ValueKey(p.id),
+              listingId: p.id,
+              name: p.name,
+              builder: detail,
+              detailsLoading: fetched.isLoading,
+              detailsFailed: fetched.hasError,
+              onOpened: () => ref.invalidate(productDetailProvider(p.id)),
+            )
+          : detail();
     }
 
     final title = CommerceTitle(
@@ -394,6 +408,7 @@ class _ServiceDetailBody extends ConsumerStatefulWidget {
     required this.heroTag,
     required this.onPrimary,
     this.fields = const [],
+    this.headerFeedback,
   });
   final Product product;
   final bool busy;
@@ -401,6 +416,7 @@ class _ServiceDetailBody extends ConsumerStatefulWidget {
   final Object? heroTag;
   final VoidCallback onPrimary;
   final List<Map> fields;
+  final Widget? headerFeedback;
   @override
   ConsumerState<_ServiceDetailBody> createState() => _ServiceDetailBodyState();
 }
@@ -447,6 +463,9 @@ class _ServiceDetailBodyState extends ConsumerState<_ServiceDetailBody> {
   @override
   Widget build(BuildContext context) {
     final p = widget.product;
+    final role = p.customFields[rentalListingRoleKey];
+    final listingRole = rentalListingRoles.contains(role) ? role as String : null;
+    final specifications = {...p.customFields}..remove(rentalListingRoleKey);
     final style = commerceStyle(ref);
     final c = Theme.of(context).colorScheme;
     final radius = commerceRadius(style);
@@ -464,6 +483,7 @@ class _ServiceDetailBodyState extends ConsumerState<_ServiceDetailBody> {
                     tooltip: 'Back',
                   ),
                   const Spacer(),
+                  ?widget.headerFeedback,
                   _circleIcon(
                     Icons.ios_share_outlined,
                     () => shareGablaItem(
@@ -515,6 +535,14 @@ class _ServiceDetailBodyState extends ConsumerState<_ServiceDetailBody> {
                       fontWeight: FontWeight.w800,
                     ),
                   ),
+                  if (listingRole != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: _FactPill(
+                        Icons.person_outline_rounded,
+                        'Listed by: $listingRole',
+                      ),
+                    ),
                   if (widget.categoryName == 'Renting') ...[
                     const SizedBox(height: 6),
                     Wrap(
@@ -578,7 +606,7 @@ class _ServiceDetailBodyState extends ConsumerState<_ServiceDetailBody> {
                         label: Text(p.address ?? 'Open location in Maps'),
                       ),
                     ),
-                  if (p.customFields.isNotEmpty) ...[
+                  if (specifications.isNotEmpty) ...[
                     const SizedBox(height: 22),
                     Text(
                       'Specifications',
@@ -589,7 +617,7 @@ class _ServiceDetailBodyState extends ConsumerState<_ServiceDetailBody> {
                       ),
                     ),
                     const SizedBox(height: 10),
-                    CommerceAttributes(values: p.customFields, fields: widget.fields),
+                    CommerceAttributes(values: specifications, fields: widget.fields),
                   ],
                   if (p.items.isNotEmpty) ...[
                     const SizedBox(height: 22),
