@@ -277,14 +277,14 @@ class OrderReceiptCard extends ConsumerWidget {
               if (order.canPay)
                 FilledButton(
                   onPressed: () async {
-                    final paid = await showCommercePayment(
+                    await showCommercePayment(
                       context,
                       endpoint:
                           '/payments/orders/${Uri.encodeComponent(order.id)}/pay',
                       amount: order.total,
                       title: 'Pay for ${order.reference}',
                     );
-                    if (paid == true) ref.invalidate(myOrdersProvider);
+                    if (context.mounted) ref.invalidate(myOrdersProvider);
                   },
                   child: const Text('Pay now'),
                 ),
@@ -402,8 +402,7 @@ class _OrderPdfScreenState extends ConsumerState<OrderPdfScreen> {
             action: 'Try again',
             onAction: () => setState(_load),
           );
-        if (!snapshot.hasData)
-          return const PageLoadingPlaceholder();
+        if (!snapshot.hasData) return const PageLoadingPlaceholder();
         return PdfViewer.data(
           snapshot.data!,
           sourceName: '${widget.document['id']}.pdf',

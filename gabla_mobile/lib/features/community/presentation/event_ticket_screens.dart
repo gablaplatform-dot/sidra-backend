@@ -1,5 +1,6 @@
 import '../../../core/network/api_exception.dart';
 import '../../../core/widgets/async_value_view.dart';
+import '../../../core/widgets/recovery_notice.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -43,6 +44,7 @@ class _EventTicketCheckoutState extends ConsumerState<EventTicketCheckout> {
   int _quantity = 1;
   bool _busy = false;
   String? _error;
+  bool _paymentUnconfirmed = false;
 
   @override
   void dispose() {
@@ -52,7 +54,7 @@ class _EventTicketCheckoutState extends ConsumerState<EventTicketCheckout> {
   }
 
   Future<void> _pay() async {
-    if (_busy || !_form.currentState!.validate()) return;
+    if (_busy || _paymentUnconfirmed || !_form.currentState!.validate()) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -69,9 +71,27 @@ class _EventTicketCheckoutState extends ConsumerState<EventTicketCheckout> {
               'email': _email.text.trim(),
             },
           );
-      if (mounted) context.pushReplacement('/events/tickets/${order['id']}');
+      final id = order['id'];
+      if (id is! String || id.isEmpty) {
+        throw const ApiException(
+          message: 'No order reference was received.',
+          failure: ApiFailure.service,
+        );
+      }
+      if (mounted) context.pushReplacement('/events/tickets/$id');
     } catch (error) {
-      if (mounted) setState(() => _error = friendlyErrorMessage(error));
+      if (!mounted) return;
+      setState(() {
+        // The request may already have reserved tickets or sent a prompt.
+        _paymentUnconfirmed =
+            error is! ApiException ||
+            error.isTemporary ||
+            error.statusCode == null;
+        _error = friendlyErrorMessage(
+          error,
+          fallback: 'Gabla did not confirm the payment request.',
+        );
+      });
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -102,13 +122,14 @@ class _EventTicketCheckoutState extends ConsumerState<EventTicketCheckout> {
                     for (var i = 1; i <= 10; i++)
                       DropdownMenuItem(value: i, child: Text('$i')),
                   ],
-                  onChanged: _busy
+                  onChanged: _busy || _paymentUnconfirmed
                       ? null
                       : (value) => setState(() => _quantity = value!),
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: _email,
+                  readOnly: _busy || _paymentUnconfirmed,
                   decoration: const InputDecoration(
                     labelText: 'Email for your tickets',
                   ),
@@ -124,6 +145,7 @@ class _EventTicketCheckoutState extends ConsumerState<EventTicketCheckout> {
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: _phone,
+                  readOnly: _busy || _paymentUnconfirmed,
                   decoration: const InputDecoration(
                     labelText: 'Mobile Money number',
                     hintText: '07…',
@@ -138,14 +160,21 @@ class _EventTicketCheckoutState extends ConsumerState<EventTicketCheckout> {
                 ),
                 const SizedBox(height: 16),
                 if (_error case final error?)
-                  Text(
-                    error,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
+                  RecoveryNotice(
+                    title: _paymentUnconfirmed
+                        ? 'Payment request not confirmed'
+                        : 'Couldn’t request payment',
+                    message: _paymentUnconfirmed
+                        ? 'Check My event tickets and your Mobile Money before paying again. Your order may already exist.'
+                        : error,
+                    actionLabel: 'My event tickets',
+                    onRetry: _paymentUnconfirmed
+                        ? () => context.push('/events/tickets')
+                        : null,
                   ),
+                const SizedBox(height: 12),
                 FilledButton(
-                  onPressed: _busy ? null : _pay,
+                  onPressed: _busy || _paymentUnconfirmed ? null : _pay,
                   child: Text(
                     _busy
                         ? 'Sending payment request…'
@@ -184,9 +213,12 @@ class _EventTicketListScreenState extends ConsumerState<EventTicketListScreen> {
           .when(
             loading: () => const PageLoadingPlaceholder(),
             error: (error, _) => Center(
-              child: TextButton(
-                onPressed: () => ref.invalidate(provider),
-                child: Text(friendlyErrorMessage(error)),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: RecoveryNotice.fromError(
+                  error,
+                  onRetry: () => ref.invalidate(provider),
+                ),
               ),
             ),
             data: (data) {
@@ -208,7 +240,9 @@ class _EventTicketListScreenState extends ConsumerState<EventTicketListScreen> {
                     DirectoryListTile(
                       leading: const Icon(Icons.confirmation_number_outlined),
                       title: Text('${order['event']['title']}'),
-                      subtitle: Text(_eventTime(order['event']['startsAt'])),
+                      subtitle: Text(
+                        '${_eventTime(order['event']['startsAt'])} · ${_orderStatus(order['status'])}',
+                      ),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () =>
                           context.push('/events/tickets/${order['id']}'),
@@ -238,6 +272,16 @@ class _EventTicketListScreenState extends ConsumerState<EventTicketListScreen> {
     );
   }
 }
+
+String _orderStatus(Object? status) => switch (status) {
+  'pending_payment' => 'Payment pending',
+  'paid' => 'Paid',
+  'failed' => 'Payment failed',
+  'expired' => 'Expired',
+  'refunded' => 'Refunded',
+  'refund_due' => 'Refund due',
+  _ => 'Check order status',
+};
 
 class EventTicketOrderScreen extends ConsumerStatefulWidget {
   const EventTicketOrderScreen({super.key, required this.id});
@@ -320,14 +364,22 @@ class _EventTicketOrderScreenState
                 : '${_eventTime(event['startsAt'])}\n${event['address']} · ${eventTicketPrice(order!['total'] as num)}',
           ),
           if (_error case final error?)
-            Padding(padding: const EdgeInsets.all(12), child: Text(error)),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: RecoveryNotice(
+                title: 'Couldn’t refresh the order',
+                message: error,
+                actionLabel: 'Retry status check',
+                onRetry: _loading ? null : _load,
+              ),
+            ),
           if (order == null && _loading) const LinearProgressIndicator(),
           if (message != null)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 16),
               child: Text('$message\n\nOrder ${widget.id}'),
             ),
-          if (status != 'paid')
+          if (status != 'paid' && _error == null)
             OutlinedButton(
               onPressed: _loading ? null : _load,
               child: const Text('Check payment status'),
@@ -378,7 +430,8 @@ class EventDoorScreen extends ConsumerStatefulWidget {
 class _EventDoorScreenState extends ConsumerState<EventDoorScreen> {
   final _number = TextEditingController();
   bool _camera = false, _busy = false;
-  String? _status, _error;
+  String? _status, _error, _lastAttempt;
+  Object? _usedAt;
 
   @override
   void dispose() {
@@ -387,8 +440,14 @@ class _EventDoorScreenState extends ConsumerState<EventDoorScreen> {
   }
 
   Future<void> _redeem(String number) async {
-    if (_busy || number.trim().isEmpty) return;
+    final code = number.trim().toUpperCase();
+    if (_busy || code.isEmpty || code.length > 128) return;
+    if (_lastAttempt == code && (_status == 'valid' || _status == 'used')) {
+      return;
+    }
     setState(() {
+      _number.text = code;
+      _lastAttempt = code;
       _busy = true;
       _camera = false;
       _error = null;
@@ -399,9 +458,17 @@ class _EventDoorScreenState extends ConsumerState<EventDoorScreen> {
           .read(apiClientProvider)
           .post<Map<String, dynamic>>(
             '/events/${widget.id}/tickets/redeem',
-            body: {'number': number.trim()},
+            body: {'number': code},
           );
-      if (mounted) setState(() => _status = response['status'] as String);
+      if (!mounted) return;
+      final status = response['status'];
+      if (!['valid', 'used', 'not_found'].contains(status)) {
+        throw const UserFacingException('Gabla didn’t return a ticket result.');
+      }
+      setState(() {
+        _status = status as String;
+        _usedAt = response['usedAt'];
+      });
     } catch (error) {
       if (mounted) setState(() => _error = friendlyErrorMessage(error));
     } finally {
@@ -411,7 +478,8 @@ class _EventDoorScreenState extends ConsumerState<EventDoorScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final event = ref.watch(communityEndpointProvider('/events/${widget.id}'));
+    final provider = communityEndpointProvider('/events/${widget.id}');
+    final event = ref.watch(provider);
     final (title, detail, icon, tone) = switch (_status) {
       'valid' => (
         'Valid',
@@ -421,7 +489,9 @@ class _EventDoorScreenState extends ConsumerState<EventDoorScreen> {
       ),
       'used' => (
         'Already used',
-        'This pass has already been checked in.',
+        _eventTime(_usedAt).isEmpty
+            ? 'This pass has already been checked in.'
+            : 'Checked in at ${_eventTime(_usedAt)}.',
         Icons.history,
         const Color(0xff92400e),
       ),
@@ -437,7 +507,15 @@ class _EventDoorScreenState extends ConsumerState<EventDoorScreen> {
       appBar: AppBar(title: const Text('Door check-in')),
       body: event.when(
         loading: () => const PageLoadingPlaceholder(),
-        error: (error, _) => Center(child: Text(friendlyErrorMessage(error))),
+        error: (error, _) => Center(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: RecoveryNotice.fromError(
+              error,
+              onRetry: () => ref.invalidate(provider),
+            ),
+          ),
+        ),
         data: (post) => ListView(
           padding: const EdgeInsets.all(20),
           children: [
@@ -475,13 +553,14 @@ class _EventDoorScreenState extends ConsumerState<EventDoorScreen> {
                     ? null
                     : () => setState(() {
                         _camera = !_camera;
-                        _status = null;
                       }),
                 label: Text(_camera ? 'Close camera' : 'Scan QR code'),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: _number,
+                readOnly: _busy,
+                onChanged: (_) => setState(() {}),
                 decoration: const InputDecoration(
                   labelText: 'Ticket number',
                   hintText: 'GE-…',
@@ -490,15 +569,29 @@ class _EventDoorScreenState extends ConsumerState<EventDoorScreen> {
                 maxLength: 128,
               ),
               FilledButton(
-                onPressed: _busy ? null : () => _redeem(_number.text),
+                onPressed:
+                    _busy ||
+                        _number.text.trim().isEmpty ||
+                        (_lastAttempt == _number.text.trim().toUpperCase() &&
+                            (_status == 'valid' || _status == 'used'))
+                    ? null
+                    : () => _redeem(_number.text),
                 child: Text(_busy ? 'Checking…' : 'Verify and check in'),
               ),
-              if (_error case final error?) Text(error),
-              if (_status != null)
+              if (_lastAttempt == _number.text.trim().toUpperCase())
+                if (_error case final error?)
+                  RecoveryNotice(
+                    title: 'Couldn’t verify this ticket',
+                    message:
+                        '$error No admission result was confirmed. Check again before letting the guest in.',
+                    actionLabel: 'Check again',
+                    onRetry: _busy ? null : () => _redeem(_number.text),
+                  ),
+              if (_status != null &&
+                  _lastAttempt == _number.text.trim().toUpperCase())
                 Semantics(
                   liveRegion: true,
                   child: Card(
-                    color: Colors.white,
                     child: ListTile(
                       leading: Icon(icon, color: tone),
                       title: Text(

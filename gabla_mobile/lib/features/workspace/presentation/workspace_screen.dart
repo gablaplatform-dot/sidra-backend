@@ -66,11 +66,14 @@ class WorkspaceScreen extends ConsumerStatefulWidget {
 
 class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
   int _analyticsDays = 30;
+  bool _actionInProgress = false;
   String get path => widget.section == 'analytics'
       ? '/engagement/provider/analytics?days=$_analyticsDays'
       : workspacePaths[widget.section] ?? '/providers/me';
   void reload() => ref.invalidate(workspaceDataProvider(path));
   Future<void> run(Future<void> Function() action) async {
+    if (_actionInProgress) return;
+    _actionInProgress = true;
     try {
       await action();
       if (mounted) {
@@ -84,6 +87,8 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text(friendlyErrorMessage(e))));
+    } finally {
+      _actionInProgress = false;
     }
   }
 
@@ -91,7 +96,9 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
       await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
+          icon: const Icon(Icons.warning_amber_rounded),
           title: Text(title),
+          content: const Text('This item will be removed from your workspace.'),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(c, false),
@@ -126,17 +133,26 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
           ),
         ),
       );
+    Future<void> refresh() async {
+      try {
+        final refreshed = ref.refresh(workspaceDataProvider(path).future);
+        await refreshed;
+      } catch (_) {
+        // The async view already displays the error and offers a retry.
+      }
+    }
+
     final body = OrderUpdates(
       enabled: widget.section == 'orders',
-      refresh: () async {
-        await ref.refresh(workspaceDataProvider(path).future);
-      },
+      refresh: refresh,
       child: AsyncValueView(
         value: ref.watch(workspaceDataProvider(path)),
         onRetry: reload,
         data: (context, data) => RefreshIndicator(
-          onRefresh: () async => reload(),
+          onRefresh: refresh,
           child: ListView(
+            key: PageStorageKey(widget.section),
+            physics: const AlwaysScrollableScrollPhysics(),
             padding: isListings ? EdgeInsets.zero : const EdgeInsets.all(18),
             children: isListings
                 ? [
@@ -552,7 +568,9 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
               ],
               save: (v) async {
                 if ((v['amount'] as num? ?? 0) <= 0)
-                  throw const UserFacingException('Enter an amount greater than zero.');
+                  throw const UserFacingException(
+                    'Enter an amount greater than zero.',
+                  );
                 await ref
                     .read(apiClientProvider)
                     .post('/payments/withdrawals', body: v);

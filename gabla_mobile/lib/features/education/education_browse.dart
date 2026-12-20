@@ -9,6 +9,7 @@ import '../../core/utils/money.dart';
 import '../../core/widgets/async_value_view.dart';
 import '../../core/widgets/directory_widgets.dart';
 import '../coins/coin_contact_screen.dart';
+import '../services/presentation/service_action_bar.dart';
 import 'education_data.dart';
 
 const educationInk = Color(0xFF20234B);
@@ -486,16 +487,12 @@ class EducationDetailScreen extends ConsumerWidget {
         data: (_, institution) => _InstitutionProfile(institution),
       ),
       bottomNavigationBar: data.valueOrNull?.hasContact == true
-          ? SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                child: FilledButton.icon(
-                  onPressed: () =>
-                      context.push('$educationRoot/institution/$id/contact'),
-                  icon: const Icon(Icons.lock_open_rounded),
-                  label: const Text('Contact institution'),
-                ),
+          ? ServiceActionBar(
+              child: FilledButton.icon(
+                onPressed: () =>
+                    context.push('$educationRoot/institution/$id/contact'),
+                icon: const Icon(Icons.lock_open_rounded),
+                label: const Text('Contact institution'),
               ),
             )
           : null,

@@ -11,6 +11,7 @@ import '../../features/guest_houses/presentation/guest_house_browse_screen.dart'
 import '../../features/guest_houses/presentation/guest_house_host_screen.dart';
 import '../../features/renting/presentation/provider_rentals_screen.dart';
 import '../theme/form_style.dart';
+import '../widgets/recovery_notice.dart';
 import '../../features/community/presentation/event_ticket_screens.dart';
 import '../sharing/share_links.dart';
 import '../../features/community/presentation/community_screens.dart';
@@ -708,7 +709,23 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: '/', redirect: (c, s) => '/home'),
     ],
-    errorBuilder: (c, s) => const HomeScreen(),
+    errorBuilder: (context, _) => Scaffold(
+      appBar: AppBar(title: const Text('Page unavailable')),
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: RecoveryNotice(
+              title: 'This link couldn’t open',
+              message: 'It may be out of date or incomplete. You can return to Home and keep browsing.',
+              icon: Icons.link_off_rounded,
+              actionLabel: 'Go to Home',
+              onRetry: () => context.go('/home'),
+            ),
+          ),
+        ),
+      ),
+    ),
   );
 });
 

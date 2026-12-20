@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/utils/money.dart';
 import '../../core/widgets/async_value_view.dart';
 import '../coins/coin_contact_screen.dart';
+import '../services/presentation/service_action_bar.dart';
 import '../shop/presentation/commerce_widgets.dart';
 import '../shop/presentation/listing_detail_shimmer.dart';
 import 'professional_data.dart';
@@ -36,15 +37,12 @@ class ProfessionalProfileScreen extends ConsumerWidget {
         ),
       ),
       bottomNavigationBar: profile.hasValue
-          ? SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
-                child: FilledButton.icon(
-                  onPressed: () =>
-                      context.push('${professionalPath(id)}/contact'),
-                  icon: const Icon(Icons.call_outlined),
-                  label: const Text('Contact'),
-                ),
+          ? ServiceActionBar(
+              child: FilledButton.icon(
+                onPressed: () =>
+                    context.push('${professionalPath(id)}/contact'),
+                icon: const Icon(Icons.call_outlined),
+                label: const Text('Contact professional'),
               ),
             )
           : null,
@@ -265,7 +263,7 @@ class ProfessionalContactScreen extends ConsumerWidget {
     final name = ref.watch(professionalProfileProvider(id)).valueOrNull?.name;
     return CoinContactScreen(
       title: 'Contact',
-      heading: name == null ? 'Call this professional' : 'Call $name',
+      heading: name == null ? 'Contact this professional' : 'Contact $name',
       quote: professionalContactProvider(id),
       reveal: (ref, cost) =>
           ref.read(professionalRepositoryProvider).reveal(id, cost),

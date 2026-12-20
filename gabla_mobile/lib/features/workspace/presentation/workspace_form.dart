@@ -2,6 +2,7 @@ import '../../../core/network/api_exception.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/form_style.dart';
+import '../../../core/widgets/recovery_notice.dart';
 
 class WorkspaceField {
   const WorkspaceField(
@@ -30,7 +31,9 @@ Future<bool?> showWorkspaceForm(
   context: context,
   useSafeArea: true,
   isScrollControlled: true,
-  showDragHandle: true,
+  showDragHandle: false,
+  enableDrag: false,
+  isDismissible: false,
   constraints: const BoxConstraints(maxWidth: 560),
   backgroundColor: GablaFormSurface.paper,
   shape: GablaFormSurface.sheetShape,
@@ -75,8 +78,10 @@ class _WorkspaceFormState extends State<WorkspaceForm> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      GablaFormSurface(child: Builder(builder: _buildForm));
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_busy,
+    child: GablaFormSurface(child: Builder(builder: _buildForm)),
+  );
 
   Widget _buildForm(BuildContext context) {
     final theme = Theme.of(context);
@@ -86,8 +91,26 @@ class _WorkspaceFormState extends State<WorkspaceForm> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(widget.title, style: theme.textTheme.titleLarge),
-          const SizedBox(height: 20),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  widget.title,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              if (!widget.inline)
+                IconButton(
+                  tooltip: 'Close form',
+                  onPressed: _busy ? null : () => Navigator.pop(context),
+                  icon: const Icon(Icons.close_rounded),
+                ),
+            ],
+          ),
+          if (!widget.inline) const Divider(),
+          const SizedBox(height: 16),
           for (final f in widget.fields)
             Padding(
               padding: const EdgeInsets.only(bottom: 16),
@@ -156,11 +179,8 @@ class _WorkspaceFormState extends State<WorkspaceForm> {
                             ),
                     ),
             ),
-          if (_error != null)
-            Text(
-              _error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
+          if (_error case final error?)
+            RecoveryNotice(title: 'Changes not saved', message: error),
           const SizedBox(height: 12),
           FilledButton(
             style: FilledButton.styleFrom(
@@ -172,7 +192,7 @@ class _WorkspaceFormState extends State<WorkspaceForm> {
             onPressed: _busy
                 ? null
                 : () async {
-                    if (!_form.currentState!.validate()) return;
+                    if (_busy || !_form.currentState!.validate()) return;
                     setState(() {
                       _busy = true;
                       _error = null;
@@ -190,16 +210,17 @@ class _WorkspaceFormState extends State<WorkspaceForm> {
                       };
                       await widget.save(values);
                       if (!mounted) return;
-                      if (widget.inline) {
-                        setState(() => _busy = false);
-                      } else {
-                        Navigator.pop(context, true);
-                      }
+                      setState(() => _busy = false);
+                      if (!widget.inline) Navigator.pop(this.context, true);
                     } catch (e) {
                       if (mounted)
                         setState(() {
                           _busy = false;
-                          _error = friendlyErrorMessage(e, fallback: 'We couldn’t save your changes.');
+                          _error = friendlyErrorMessage(
+                            e,
+                            fallback:
+                                'Your entries are still here. Try saving again.',
+                          );
                         });
                     }
                   },

@@ -5,6 +5,7 @@ import '../../orders/application/order_providers.dart';
 import '../../orders/domain/order.dart';
 import '../../orders/domain/order_input.dart';
 import 'cart_controller.dart';
+import '../../payments/payment_attempt.dart';
 
 class CheckoutResult {
   const CheckoutResult({
@@ -12,14 +13,17 @@ class CheckoutResult {
     required this.failedProviderNames,
     this.succeededProviderIds = const [],
     this.failureReasons = const {},
+    this.unconfirmedProviderNames = const [],
   });
 
   final List<Order> succeeded;
   final List<String> failedProviderNames;
   final List<String> succeededProviderIds;
   final Map<String, String> failureReasons;
+  final List<String> unconfirmedProviderNames;
 
-  bool get allSucceeded => failedProviderNames.isEmpty;
+  bool get allSucceeded =>
+      failedProviderNames.isEmpty && unconfirmedProviderNames.isEmpty;
 }
 
 /// Places one order per seller in [ProviderOrderGroup.providerId] and clears
@@ -46,6 +50,7 @@ class CheckoutController
     final repo = ref.read(orderRepositoryProvider);
     final succeeded = <Order>[];
     final failed = <String>[];
+    final unconfirmed = <String>[];
     final succeededIds = <String>[];
     final reasons = <String, String>{};
 
@@ -67,8 +72,12 @@ class CheckoutController
             ref.read(cartControllerProvider.notifier).remove(item.listingId);
           }
       } catch (error) {
-        failed.add(group.providerName);
-        reasons[group.providerName] = friendlyErrorMessage(error, fallback: 'We couldn’t confirm this order. Check My Orders before trying again.');
+        if (isExplicitCheckoutRejection(error)) {
+          failed.add(group.providerName);
+          reasons[group.providerName] = friendlyErrorMessage(error);
+        } else {
+          unconfirmed.add(group.providerName);
+        }
       }
     }
 
@@ -78,6 +87,7 @@ class CheckoutController
         failedProviderNames: failed,
         succeededProviderIds: succeededIds,
         failureReasons: reasons,
+        unconfirmedProviderNames: unconfirmed,
       ),
     );
     keepAlive.close();

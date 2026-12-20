@@ -13,61 +13,44 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     VisibilityDetectorController.instance.updateInterval = Duration.zero;
   });
-  testWidgets(
-    'offscreen card waits, reveals on scroll, and replays on return',
-    (tester) async {
-      final scroll = ScrollController();
-      await tester.pumpWidget(
-        ProviderScope(
-          child: MaterialApp(
-            home: Scaffold(
-              body: SingleChildScrollView(
-                controller: scroll,
-                child: const Column(
-                  children: [
-                    SizedBox(height: 1100),
-                    DesignEntrance(
-                      child: SizedBox(height: 150, child: Text('Reveal me')),
-                    ),
-                    SizedBox(height: 1100),
-                  ],
-                ),
+  testWidgets('cards appear immediately on scroll and on return', (
+    tester,
+  ) async {
+    final scroll = ScrollController();
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              controller: scroll,
+              child: const Column(
+                children: [
+                  SizedBox(height: 1100),
+                  DesignEntrance(
+                    child: SizedBox(height: 150, child: Text('Reveal me')),
+                  ),
+                  SizedBox(height: 1100),
+                ],
               ),
             ),
           ),
         ),
-      );
-      await tester.pumpAndSettle();
-      double opacity() => tester
-          .widget<Opacity>(
-            find
-                .ancestor(
-                  of: find.text('Reveal me'),
-                  matching: find.byType(Opacity),
-                )
-                .first,
-          )
-          .opacity;
-      expect(opacity(), 0);
-      scroll.jumpTo(1000);
+      ),
+    );
+    await tester.pumpAndSettle();
+    final card = find.text('Reveal me');
+    expect(card.hitTestable(), findsNothing);
+    expect(find.byType(Opacity), findsNothing);
+    for (final offset in [1000.0, 0.0, 1000.0]) {
+      scroll.jumpTo(offset);
       await tester.pump();
-      VisibilityDetectorController.instance.notifyNow();
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 250));
-      expect(opacity(), greaterThan(0));
-      expect(opacity(), lessThan(1));
-      await tester.pumpAndSettle();
-      expect(opacity(), 1);
-      scroll.jumpTo(0);
-      await tester.pumpAndSettle();
-      expect(opacity(), 0);
-      scroll.jumpTo(1000);
-      await tester.pumpAndSettle();
-      expect(opacity(), 1);
-      await tester.pumpWidget(const SizedBox());
-      scroll.dispose();
-    },
-  );
+      expect(card.hitTestable(), offset == 0 ? findsNothing : findsOneWidget);
+      expect(find.byType(Opacity), findsNothing);
+      expect(tester.binding.hasScheduledFrame, false);
+    }
+    await tester.pumpWidget(const SizedBox());
+    scroll.dispose();
+  });
   testWidgets(
     'palette choice changes colors without selecting a different layout',
     (tester) async {

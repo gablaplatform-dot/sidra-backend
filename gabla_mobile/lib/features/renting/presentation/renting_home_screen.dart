@@ -1,4 +1,5 @@
 import '../../../core/network/api_exception.dart';
+import '../../../core/widgets/recovery_notice.dart';
 import '../../../core/theme/form_style.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -186,17 +187,17 @@ class _RentingHomeScreenState extends ConsumerState<RentingHomeScreen> {
             if (state.error != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
-                child: CommerceEmpty(
-                  title: 'Could not load homes',
+                child: RecoveryNotice(
+                  title: state.items.isEmpty
+                      ? 'Could not load homes'
+                      : 'Could not refresh homes',
                   message: state.error!,
-                  action: 'Try again',
-                  onAction: notifier.retry,
-                  icon: Icons.wifi_off,
+                  onRetry: notifier.retry,
                 ),
-              )
-            else if (state.loading && state.items.isEmpty)
+              ),
+            if (state.loading && state.items.isEmpty)
               const CommerceLoading()
-            else if (state.items.isEmpty)
+            else if (state.items.isEmpty && state.error == null)
               CommerceEmpty(
                 title: 'No homes match this search',
                 message: 'Try a nearby neighbourhood, a higher budget or fewer filters.',
@@ -209,13 +210,13 @@ class _RentingHomeScreenState extends ConsumerState<RentingHomeScreen> {
                 },
                 icon: Icons.home_work_outlined,
               )
-            else ...[
+            else if (state.items.isNotEmpty) ...[
               for (final item in state.items)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 16),
                   child: PropertyCard(property: item, listView: true),
                 ),
-              if (state.hasMore)
+              if (state.hasMore && state.error == null)
                 Padding(
                   padding: const EdgeInsets.only(top: 8, bottom: 8),
                   child: Center(

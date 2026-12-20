@@ -8,8 +8,10 @@ import 'package:uuid/uuid.dart';
 import '../../core/utils/money.dart';
 import '../../core/widgets/async_value_view.dart';
 import '../../core/widgets/directory_widgets.dart';
+import '../../core/widgets/recovery_notice.dart';
 import '../auth/application/session_controller.dart';
 import '../coins/coin_contact_screen.dart';
+import '../services/presentation/service_action_bar.dart';
 import 'venue_data.dart';
 import 'venue_widgets.dart';
 
@@ -73,7 +75,10 @@ class _VenueDetailScreenState extends ConsumerState<VenueDetailScreen> {
     ref.invalidate(venueDetailProvider((id: widget.id, window: _window)));
     if (sent == true) {
       ref.invalidate(venueBookingsProvider);
-      venueMessage(context, 'Request sent for the venue provider to review.');
+      venueMessage(
+        context,
+        'Request sent. It’s not confirmed until the venue approves.',
+      );
       context.push('$venueRoot/bookings');
     }
   }
@@ -381,6 +386,7 @@ class _RequestVenueState extends ConsumerState<_RequestVenue> {
   final _guests = TextEditingController();
   final _notes = TextEditingController();
   bool _sending = false;
+  bool _requestUnconfirmed = false;
   String? _lastBody;
   String? _requestId;
 
@@ -424,20 +430,24 @@ class _RequestVenueState extends ConsumerState<_RequestVenue> {
       'expectedTotalUgx': total,
       'note': _notes.text.trim(),
     };
+    FocusScope.of(context).unfocus();
     final encoded = jsonEncode(request);
     if (_lastBody != encoded) {
       _lastBody = encoded;
       _requestId = const Uuid().v4();
     }
-    setState(() => _sending = true);
+    setState(() {
+      _sending = true;
+      _requestUnconfirmed = false;
+    });
     try {
       await ref.read(venueRepositoryProvider).request(widget.space.id, {
         ...request,
         'requestId': _requestId,
       });
       if (mounted) Navigator.pop(context, true);
-    } catch (error) {
-      if (mounted) venueMessage(context, venueError(error));
+    } catch (_) {
+      if (mounted) setState(() => _requestUnconfirmed = true);
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -510,7 +520,7 @@ class _RequestVenueState extends ConsumerState<_RequestVenue> {
                       }),
                     ),
                   Text(
-                    'Estimated total · ${formatUgx(_total(guests.clamp(0, widget.space.capacity)))}',
+                    'Estimated total: ${formatUgx(_total(guests.clamp(0, widget.space.capacity)))}',
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                 ],
@@ -526,14 +536,27 @@ class _RequestVenueState extends ConsumerState<_RequestVenue> {
               ),
             ),
             const Text(
-              'The venue reviews your request before the space is confirmed.',
+              'Your booking is not confirmed until the venue approves.',
             ),
           ],
         ),
       ),
-      footer: FilledButton(
-        onPressed: _sending ? null : _send,
-        child: Text(_sending ? 'Sending…' : 'Send booking request'),
+      footer: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_requestUnconfirmed)
+            const RecoveryNotice(
+              title: 'Request not confirmed',
+              message: bookingRequestNotConfirmed,
+            ),
+          FilledButton(
+            onPressed: _sending ? null : _send,
+            child: Text(
+              _sending ? bookingRequestPendingLabel : bookingRequestLabel,
+            ),
+          ),
+        ],
       ),
     );
   }

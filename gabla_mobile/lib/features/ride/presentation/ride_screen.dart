@@ -2,7 +2,6 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/widgets/async_value_view.dart';
 import '../../../core/widgets/recovery_notice.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/font_group.dart';
@@ -57,9 +56,17 @@ class _RideScreenState extends ConsumerState<RideScreen> {
       if (mounted) flow.setPickup(point);
     } catch (e) {
       if (mounted)
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(friendlyErrorMessage(e, fallback: 'We couldn’t find your location. Set your pickup manually or check location settings.'))));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              friendlyErrorMessage(
+                e,
+                fallback:
+                    'We couldn’t find your location. Set your pickup manually or check location settings.',
+              ),
+            ),
+          ),
+        );
     } finally {
       if (mounted) setState(() => _locating = false);
     }
@@ -106,7 +113,16 @@ class _RideScreenState extends ConsumerState<RideScreen> {
       ),
       RideStage.live => (
         s.trip != null ? rideStatusLabel(s.trip!) : 'Finding your ride',
-        'Your journey, with every update in one place.',
+        switch (s.trip?.status) {
+          'searching' => 'We’re looking for an available driver.',
+          'matched' =>
+            s.trip!.isAwaitingDriverAcceptance
+                ? 'Your request was sent. We’ll update this screen when the driver responds.'
+                : 'Check the car and number plate before boarding.',
+          'no_drivers_found' =>
+            'No one accepted this request. You can book another ride.',
+          _ => 'Follow your ride and see your fare here.',
+        },
       ),
     };
     final c = Theme.of(context).colorScheme;
@@ -123,7 +139,10 @@ class _RideScreenState extends ConsumerState<RideScreen> {
             color: c.surface,
             shape: const CircleBorder(),
             child: BackButton(
-              onPressed: s.loading
+              onPressed:
+                  s.loading ||
+                      (s.stage == RideStage.confirming &&
+                          s.trackingError != null)
                   ? null
                   : () {
                       switch (s.stage) {
@@ -197,14 +216,7 @@ class _RideScreenState extends ConsumerState<RideScreen> {
                     ? s.nearbyDrivers
                     : const [],
                 onNearbyDriverTap: s.stage == RideStage.choosing && !s.loading
-                    ? (driverId) {
-                        for (final d in s.nearbyDrivers) {
-                          if (d.id == driverId) {
-                            _requestWithDriver(d);
-                            break;
-                          }
-                        }
-                      }
+                    ? flow.previewDriver
                     : null,
                 onTap: s.stage == RideStage.setup
                     ? (point) async {
@@ -237,7 +249,9 @@ class _RideScreenState extends ConsumerState<RideScreen> {
               child: FloatingActionButton.small(
                 heroTag: 'ride-gps',
                 tooltip: 'Use my location',
-                onPressed: _locating ? null : _gps,
+                onPressed: _locating || s.stage != RideStage.setup
+                    ? null
+                    : _gps,
                 backgroundColor: c.surface,
                 foregroundColor: c.onSurface,
                 child: _locating
@@ -306,16 +320,6 @@ class _RideScreenState extends ConsumerState<RideScreen> {
                             const SizedBox(height: 16),
                             _progress(s.stage),
                             const SizedBox(height: 20),
-                            MobilityStageSwitcher(
-                              style: style,
-                              stageKey: s.stage.name,
-                              child: switch (s.stage) {
-                                RideStage.setup => _setup(s),
-                                RideStage.choosing => _choosing(s, style),
-                                RideStage.confirming => _confirm(s),
-                                RideStage.live => _live(s),
-                              },
-                            ),
                             if (s.restoring)
                               const Padding(
                                 padding: EdgeInsets.only(top: 12),
@@ -348,6 +352,16 @@ class _RideScreenState extends ConsumerState<RideScreen> {
                                   message: s.error!,
                                 ),
                               ),
+                            MobilityStageSwitcher(
+                              style: style,
+                              stageKey: s.stage.name,
+                              child: switch (s.stage) {
+                                RideStage.setup => _setup(s),
+                                RideStage.choosing => _choosing(s),
+                                RideStage.confirming => _confirm(s),
+                                RideStage.live => _live(s),
+                              },
+                            ),
                           ],
                         ),
                       ),
@@ -456,86 +470,63 @@ class _RideScreenState extends ConsumerState<RideScreen> {
   ) => switch (s.stage) {
     RideStage.setup => (
       label: 'See fares',
-      onPressed: s.loading || s.restoring || s.resumeError != null || s.pickup == null || s.dropoff == null
+      onPressed:
+          s.loading ||
+              s.restoring ||
+              s.resumeError != null ||
+              s.pickup == null ||
+              s.dropoff == null
           ? null
           : flow.fetchEstimates,
       loading: s.loading,
     ),
     RideStage.choosing => (
-      label: 'Request car',
+      label: s.estimates[s.vehicleType]?.fare != null
+          ? 'Request car · ${formatUgx(s.estimates[s.vehicleType]?.fare)}'
+          : 'Request car',
       onPressed: _requestRideAction(s),
       loading: s.loading,
     ),
     RideStage.confirming => (
       label: 'Confirm ride',
-      onPressed: s.loading ? null : flow.confirm,
+      onPressed: s.loading || s.trackingError != null ? null : flow.confirm,
       loading: s.loading,
     ),
-    RideStage.live => s.trip != null && s.trip!.isTerminal
-        ? (label: 'Book another ride', onPressed: flow.reset, loading: false)
-        : null,
+    RideStage.live =>
+      s.trip != null && s.trip!.isTerminal
+          ? (label: 'Book another ride', onPressed: flow.reset, loading: false)
+          : null,
   };
 
-  Widget _choosing(RideFlowState s, AppThemeStyle style) {
-    final options = [
-      for (final t in rideVehicleTypes)
-        if (s.estimates[t] != null) _vehicle(s, t, style),
-    ];
+  Widget _choosing(RideFlowState s) {
+    final quote = s.estimates[s.vehicleType];
+    NearbyDriver? selected;
+    for (final driver in s.nearbyDrivers) {
+      if (driver.id == s.preferredDriverId) selected = driver;
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Choose your ride',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-            ),
-            TextButton(
-              onPressed: s.loading ? null : flow.editRoute,
-              child: const Text('Edit route'),
-            ),
-          ],
+        _bookingSummary(
+          s,
+          fare: quote?.fare,
+          distance: quote?.distanceKm,
+          minutes: quote?.durationMin,
+          edit: s.loading ? null : flow.editRoute,
         ),
-        const SizedBox(height: 12),
-        if (style == AppThemeStyle.discover || style == AppThemeStyle.orbit)
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final option in options)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 12),
-                    child: SizedBox(width: 190, child: option),
-                  ),
-              ],
-            ),
-          )
-        else
-          ...options,
-        const SizedBox(height: 24),
-        Row(
-          children: [
-            const Icon(Icons.payments_outlined, size: 18),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                'Payment: Cash',
-                style: Theme.of(context).textTheme.labelLarge,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 20),
+        if (selected != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: _nearbyDriverTile(s, selected, preview: true),
+          ),
         Text(
           'Drivers near you',
           style: Theme.of(context).textTheme.titleMedium,
         ),
         const SizedBox(height: 4),
         Text(
-          'Tap a driver to request them directly. Payment is cash.',
+          'Tap a driver or map pin to preview. Or let Gabla select a driver.',
           style: TextStyle(
             fontSize: 12,
             color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -576,27 +567,31 @@ class _RideScreenState extends ConsumerState<RideScreen> {
     );
   }
 
-  Widget _nearbyDriverTile(RideFlowState s, NearbyDriver d) {
+  Widget _nearbyDriverTile(
+    RideFlowState s,
+    NearbyDriver d, {
+    bool preview = false,
+  }) {
     final c = Theme.of(context).colorScheme;
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
       elevation: 0,
-      color: c.surfaceContainerHighest,
+      color: s.preferredDriverId == d.id
+          ? c.primaryContainer
+          : c.surfaceContainerHighest,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: DirectoryListTile(
-        onTap: s.loading ? null : () => _requestWithDriver(d),
+        onTap: s.loading || preview ? null : () => flow.previewDriver(d.id),
         leading: CircleAvatar(
           radius: 22,
           backgroundColor: c.primaryContainer,
           foregroundImage: d.avatarUrl != null
               ? NetworkImage(d.avatarUrl!)
               : null,
-          child: d.avatarUrl == null
-              ? const Icon(Icons.person_outline)
-              : null,
+          child: d.avatarUrl == null ? const Icon(Icons.person_outline) : null,
         ),
         title: Text(
-          d.name ?? 'Driver',
+          preview ? 'Selected: ${d.name ?? 'Driver'}' : d.name ?? 'Driver',
           style: const TextStyle(fontWeight: FontWeight.w700),
         ),
         subtitle: Text(
@@ -605,32 +600,34 @@ class _RideScreenState extends ConsumerState<RideScreen> {
             if (d.licensePlate != null) d.licensePlate!,
           ].join('  ·  '),
         ),
-        trailing: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            if (d.ratingAvg != null)
-              Text('★ ${d.ratingAvg!.toStringAsFixed(1)}'),
-            if (d.distanceKm != null)
-              Text(
-                '${d.distanceKm!.toStringAsFixed(1)} km',
-                style: TextStyle(fontSize: 11, color: c.onSurfaceVariant),
+        trailing: preview
+            ? IconButton(
+                tooltip: 'Clear driver selection',
+                onPressed: s.loading ? null : () => flow.previewDriver(null),
+                icon: const Icon(Icons.close),
+              )
+            : Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  if (d.ratingAvg != null)
+                    Text('★ ${d.ratingAvg!.toStringAsFixed(1)}'),
+                  if (d.distanceKm != null)
+                    Text(
+                      '${d.distanceKm!.toStringAsFixed(1)} km',
+                      style: TextStyle(fontSize: 11, color: c.onSurfaceVariant),
+                    ),
+                ],
               ),
-          ],
-        ),
       ),
     );
   }
 
-  void _requestWithDriver(NearbyDriver d) {
-    if (!ref.read(isSignedInProvider)) {
-      context.push('/login?next=%2Fride');
-      return;
-    }
-    flow.requestRide(paymentMethod: 'cash', preferredDriverId: d.id);
-  }
-
-  VoidCallback? _requestRideAction(RideFlowState s) => s.loading
+  VoidCallback? _requestRideAction(RideFlowState s) =>
+      s.loading ||
+          s.restoring ||
+          s.resumeError != null ||
+          s.estimates[s.vehicleType]?.fare == null
       ? null
       : () {
           if (!ref.read(isSignedInProvider)) {
@@ -640,80 +637,74 @@ class _RideScreenState extends ConsumerState<RideScreen> {
           flow.requestRide(paymentMethod: 'cash');
         };
 
-  Widget _vehicle(RideFlowState s, String t, AppThemeStyle style) {
-    final selected = s.vehicleType == t,
-        e = s.estimates[t]!,
-        c = Theme.of(context).colorScheme;
-    final tile = Column(
+  Widget _bookingSummary(
+    RideFlowState s, {
+    required double? fare,
+    required double? distance,
+    required int? minutes,
+    VoidCallback? edit,
+  }) {
+    final c = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    Widget stop(IconData icon, String label, String? address) => Row(
       crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: c.primary.withValues(alpha: .09),
-                borderRadius: BorderRadius.circular(18),
-              ),
-              child: Icon(
-                Icons.directions_car_filled,
-                size: 34,
-                color: c.primary,
-              ),
-            ),
-            const Spacer(),
-            Icon(
-              selected ? Icons.check_circle : Icons.circle_outlined,
-              color: selected ? c.primary : c.outline,
-              size: 20,
-            ),
-          ],
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Icon(icon, size: 19, color: c.primary),
         ),
-        const SizedBox(height: 12),
-        const Text(
-          'Gabla Car',
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          [
-            if (e.distanceKm != null) '${e.distanceKm!.toStringAsFixed(1)} km',
-            if (e.durationMin != null) '${e.durationMin} min journey',
-            '4 seats',
-          ].join(' · '),
-          style: TextStyle(fontSize: 11, color: c.onSurfaceVariant),
-        ),
-        const SizedBox(height: 9),
-        Text(
-          formatUgx(e.fare),
-          style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: text.labelSmall),
+              Text(address ?? 'Not available', style: text.bodyMedium),
+            ],
+          ),
         ),
       ],
     );
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: AnimatedContainer(
-        duration: Duration(
-          milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 240,
-        ),
-        decoration: BoxDecoration(
-          color: selected ? c.primaryContainer : c.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(
-            style == AppThemeStyle.editorial
-                ? 4
-                : style == AppThemeStyle.orbit
-                ? 28
-                : 18,
-          ),
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(18),
-          onTap: () {
-            HapticFeedback.selectionClick();
-            flow.selectVehicle(t);
-          },
-          child: Padding(padding: const EdgeInsets.all(16), child: tile),
+    return Card(
+      margin: EdgeInsets.zero,
+      elevation: 0,
+      color: c.surfaceContainerLow,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Gabla Car · 4 seats',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ),
+                if (s.stage == RideStage.choosing)
+                  TextButton(onPressed: edit, child: const Text('Edit route')),
+              ],
+            ),
+            const SizedBox(height: 8),
+            stop(Icons.trip_origin, 'Pickup', s.pickup?.address),
+            const SizedBox(height: 8),
+            stop(Icons.location_on_outlined, 'Destination', s.dropoff?.address),
+            const Divider(height: 22),
+            Text('Estimated fare', style: text.labelSmall),
+            Text(formatUgx(fare), style: text.titleLarge),
+            const SizedBox(height: 4),
+            Text(
+              [
+                if (s.stage == RideStage.choosing ||
+                    s.trip?.paymentMethod == 'cash')
+                  'Pay in cash',
+                if (distance != null) '${distance.toStringAsFixed(1)} km',
+                if (minutes != null) '${minutes} min',
+              ].join(' · '),
+              style: text.bodySmall,
+            ),
+          ],
         ),
       ),
     );
@@ -724,69 +715,20 @@ class _RideScreenState extends ConsumerState<RideScreen> {
     children: [
       _driver(s),
       const SizedBox(height: 18),
-      _tripStats(s),
-      const SizedBox(height: 18),
-      Text('Estimated fare', style: Theme.of(context).textTheme.labelLarge),
-      const SizedBox(height: 4),
-      Text(
-        formatUgx(s.trip?.estimatedFare),
-        style: Theme.of(context).textTheme.headlineMedium,
+      _bookingSummary(
+        s,
+        fare: s.trip?.estimatedFare,
+        distance: s.trip?.estimatedDistanceKm,
+        minutes: s.trip?.estimatedDurationMin,
       ),
       const SizedBox(height: 16),
       TextButton(
-        onPressed: s.loading ? null : _cancel,
+        onPressed: s.loading || s.trackingError != null ? null : _cancel,
         child: const Text('Cancel request'),
       ),
     ],
   );
 
-  Widget _tripStats(RideFlowState s) {
-    final trip = s.trip;
-    final c = Theme.of(context).colorScheme;
-    Widget stat(IconData icon, String value, String label) => Expanded(
-      child: Column(
-        children: [
-          Icon(icon, size: 18, color: c.primary),
-          const SizedBox(height: 6),
-          Text(
-            value,
-            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
-          ),
-          Text(label, style: TextStyle(fontSize: 10, color: c.onSurfaceVariant)),
-        ],
-      ),
-    );
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 14),
-      decoration: BoxDecoration(
-        color: c.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        children: [
-          stat(
-            Icons.route_outlined,
-            trip?.estimatedDistanceKm != null
-                ? '${trip!.estimatedDistanceKm!.toStringAsFixed(1)} km'
-                : '—',
-            'Distance',
-          ),
-          stat(
-            Icons.schedule_outlined,
-            trip?.estimatedDurationMin != null
-                ? '${trip!.estimatedDurationMin} min'
-                : '—',
-            'Time',
-          ),
-          stat(
-            Icons.sell_outlined,
-            formatUgx(trip?.estimatedFare),
-            'Price',
-          ),
-        ],
-      ),
-    );
-  }
   Widget _driver(RideFlowState s) {
     final d = s.trip?.driver;
     return Column(
@@ -887,11 +829,6 @@ class _RideScreenState extends ConsumerState<RideScreen> {
               : Icons.route,
         ),
         const SizedBox(height: 12),
-        Text(
-          rideStatusLabel(trip),
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
         const SizedBox(height: 20),
         if (trip.driver != null) _driver(s),
         const SizedBox(height: 16),
@@ -913,7 +850,7 @@ class _RideScreenState extends ConsumerState<RideScreen> {
           Padding(
             padding: const EdgeInsets.only(top: 20),
             child: OutlinedButton(
-              onPressed: s.loading ? null : _cancel,
+              onPressed: s.loading || s.trackingError != null ? null : _cancel,
               child: const Text('Cancel ride'),
             ),
           ),
@@ -921,45 +858,46 @@ class _RideScreenState extends ConsumerState<RideScreen> {
     );
   }
 
-  Widget _button(String text, VoidCallback? tap, {bool loading = false}) =>
-      SizedBox(
-        width: double.infinity,
-        height: 54,
-        child: FilledButton(
-          onPressed: tap,
-          style: FilledButton.styleFrom(
-            elevation: 2,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
+  Widget _button(
+    String text,
+    VoidCallback? tap, {
+    bool loading = false,
+  }) => SizedBox(
+    width: double.infinity,
+    height: 54,
+    child: FilledButton(
+      onPressed: tap,
+      style: FilledButton.styleFrom(
+        elevation: 2,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+      ),
+      child: loading
+          ? const SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Flexible(child: Text(text)),
+                const SizedBox(width: 12),
+                const Icon(Icons.arrow_forward, size: 18),
+              ],
             ),
-            textStyle: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          child: loading
-              ? const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Flexible(child: Text(text)),
-                    const SizedBox(width: 12),
-                    const Icon(Icons.arrow_forward, size: 18),
-                  ],
-                ),
-        ),
-      );
+    ),
+  );
 }
 
 String rideStatusLabel(RideTrip trip) => switch (trip.status) {
   'searching' => 'Finding your ride',
-  'matched' => trip.isAwaitingDriverAcceptance
-      ? 'Confirming your driver…'
-      : 'Your driver is on the way',
+  'matched' =>
+    trip.riderConfirmedAt == null
+        ? 'Review your driver'
+        : trip.isAwaitingDriverAcceptance
+        ? 'Waiting for your driver to accept…'
+        : 'Your driver is on the way',
   'arrived' => 'Your driver has arrived',
   'in_progress' => 'On your way',
   'completed' => 'You have arrived',

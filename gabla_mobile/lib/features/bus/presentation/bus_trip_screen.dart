@@ -72,7 +72,29 @@ class _BusTripScreenState extends ConsumerState<BusTripScreen> {
                   ),
                 ],
               )
-            : ['waiting', 'confirmed', 'failed'].contains(checkout.phase)
+            : checkout.phase == 'unconfirmed'
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Booking status unknown',
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                  const Text(
+                    'We couldn’t confirm whether the request went through. Check My tickets and your mobile money history before paying again.',
+                  ),
+                  TextButton(
+                    onPressed: () => context.push('/bus/tickets'),
+                    child: const Text('Open My tickets'),
+                  ),
+                ],
+              )
+            : [
+                'waiting',
+                'confirmed',
+                'failed',
+                'review',
+              ].contains(checkout.phase)
             ? _paymentState(checkout)
             : _booking(t, checkout),
         footer: _itinerary(t),
@@ -361,12 +383,13 @@ class _BusTripScreenState extends ConsumerState<BusTripScreen> {
   Widget _paymentState(BusCheckoutState s) {
     final b = s.booking ?? {}, tickets = b['tickets'] as List? ?? [];
     final done = s.phase == 'confirmed', failed = s.phase == 'failed';
+    final review = s.phase == 'review';
     final expiry = DateTime.tryParse('${b['expiresAt'] ?? ''}');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         MobilityActivityIcon(
-          active: !done && !failed,
+          active: !done && !failed && !review,
           icon: done
               ? Icons.check_circle_outline
               : failed
@@ -377,7 +400,7 @@ class _BusTripScreenState extends ConsumerState<BusTripScreen> {
         Text(
           done
               ? 'Your tickets are ready'
-              : failed
+              : failed || review
               ? 'Payment not confirmed'
               : 'Check your phone',
           style: Theme.of(context).textTheme.headlineSmall,
@@ -388,7 +411,9 @@ class _BusTripScreenState extends ConsumerState<BusTripScreen> {
           done
               ? 'Show your ticket QR when boarding.'
               : failed
-              ? 'Booking status: ${b['status'] ?? 'expired'}. Check your mobile money history before starting again.'
+              ? 'This booking did not finish. Check your mobile money history before starting again.'
+              : review
+              ? 'Your seats may no longer be held. Check your mobile money history and My tickets before paying again.'
               : 'Approve the mobile money prompt. We will confirm your tickets here once payment succeeds.',
           textAlign: TextAlign.center,
           style: const TextStyle(height: 1.5),
@@ -405,7 +430,7 @@ class _BusTripScreenState extends ConsumerState<BusTripScreen> {
               textAlign: TextAlign.center,
             ),
           ),
-        if (!done && !failed && expiry != null)
+        if (!done && !failed && !review && expiry != null)
           Padding(
             padding: const EdgeInsets.only(top: 12),
             child: Text(
