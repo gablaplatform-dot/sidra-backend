@@ -29,6 +29,8 @@ model User {
   communityPosts CommunityPost[]
   communityApplications CommunityApplication[]
   communityResponses CommunityResponse[]
+  promotionVideoLikes PromotionVideoLike[]
+  promotionVideoComments PromotionVideoComment[]
 
   provider Provider?
   rideDriver RideDriver?
@@ -989,6 +991,9 @@ model Promotion {
   provider Provider?  @relation(fields: [providerId], references: [id], onDelete: SetNull)
   category Category?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
 
+  videoLikes PromotionVideoLike[]
+  videoComments PromotionVideoComment[]
+
   @@index([type, isActive])
   @@index([startsAt, endsAt])
   @@index([isFeatured, isActive, sortOrder])
@@ -996,6 +1001,34 @@ model Promotion {
   @@index([providerId])
   @@index([type, isActive, moderationStatus])
   @@map("promotions")
+}
+
+model PromotionVideoLike {
+  promotionId String
+  userId      String
+  createdAt   DateTime @default(now())
+
+  promotion Promotion @relation(fields: [promotionId], references: [id], onDelete: Cascade)
+  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([promotionId, userId])
+  @@index([userId])
+  @@map("promotion_video_likes")
+}
+
+model PromotionVideoComment {
+  id          String @id @default(cuid())
+  promotionId String
+  userId      String
+  body        String
+  createdAt   DateTime @default(now())
+
+  promotion Promotion @relation(fields: [promotionId], references: [id], onDelete: Cascade)
+  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([promotionId, createdAt, id])
+  @@index([userId])
+  @@map("promotion_video_comments")
 }
 
 // --- Gabla Ride ---------------------------------------------------------------
