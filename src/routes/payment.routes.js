@@ -4,8 +4,9 @@ import Joi from "joi";
 import { requireAuth, optionalAuth, requirePermission } from "../middlewares/auth.middleware.js";
 import { validate } from "../middlewares/validate.middleware.js";
 import { Roles } from "../constants/enums.js";
+import { RewardedCoinsService } from "../services/rewardedCoins.service.js";
 
-export const buildPaymentRoutes = ({ paymentController }) => {
+export const buildPaymentRoutes = ({ paymentController, rewardedCoins = new RewardedCoinsService() }) => {
   const router = Router();
   const id = Joi.string().trim().min(1).max(64);
   const money = Joi.alternatives().try(Joi.number().min(0), Joi.string().pattern(/^\d+(\.\d{1,2})?$/));
@@ -15,6 +16,18 @@ export const buildPaymentRoutes = ({ paymentController }) => {
   const signedIn = requireAuth([Roles.USER, Roles.PROVIDER, Roles.DRIVER, Roles.BUS_OPERATOR, Roles.ADMIN]);
   const listingParam = validate(Joi.object({ listingId: id.required() }), "params");
   router.get("/coins", signedIn, paymentController.getCoinWallet);
+  const rewardHandler = (run) => async (req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    try {
+      const data = await run(req);
+      if (data === undefined) res.status(200).type("text").send("OK");
+      else res.json({ data });
+    } catch (error) { next(error); }
+  };
+  router.get("/coins/ad-rewards", signedIn, rewardHandler((req) => rewardedCoins.offer(req.user.id)));
+  router.post("/coins/ad-rewards", signedIn, rewardHandler((req) => rewardedCoins.begin(req.user.id)));
+  router.get("/coins/ad-rewards/:intent", signedIn, rewardHandler((req) => rewardedCoins.status(req.user.id, req.params.intent)));
+  router.get("/webhooks/admob/reward", rewardHandler((req) => rewardedCoins.receive(req.originalUrl)));
   router.get("/coins/rentals/:listingId", signedIn, listingParam, paymentController.quoteRentalPreview);
   router.post(
     "/coins/rentals/:listingId", signedIn, listingParam,

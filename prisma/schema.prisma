@@ -46,6 +46,7 @@ model User {
   guestHousePreviews GuestHousePreview[]
   professionalContacts ProfessionalContact[]
   coinWallet CoinWallet?
+  adCoinRewards AdCoinReward[]
   rentalPreviews RentalPreview[]
   contactUnlocks ContactUnlock[]
   favorites      Favorite[]
@@ -668,6 +669,21 @@ model CoinWallet {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("coin_wallets")
+}
+
+model AdCoinReward {
+  id            String    @id
+  userId        String
+  adUnit        String
+  coins         Int
+  createdAt     DateTime
+  expiresAt     DateTime
+  transactionId String?   @unique
+  creditedAt    DateTime?
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("ad_coin_rewards")
 }
 
 model RentalPreview {
