@@ -903,5 +903,5 @@ String rideStatusLabel(RideTrip trip) => switch (trip.status) {
   'completed' => 'You have arrived',
   'no_drivers_found' => 'No drivers available',
   'cancelled_by_rider' || 'cancelled_by_driver' => 'Ride cancelled',
-  _ => trip.status.replaceAll('_', ' '),
+  _ => 'Ride status unavailable',
 };

@@ -1,3 +1,4 @@
+import '../../../core/utils/display_labels.dart';
 import 'bus_ticket.dart';
 
 class BusBooking {
@@ -41,7 +42,12 @@ class BusBooking {
           scheduled.add(Duration(minutes: delay)),
       origin: '${route['originName'] ?? ''}',
       destination: '${route['destinationName'] ?? ''}',
-      company: '${op['companyName'] ?? 'Gabla Bus'}',
+      company:
+          entityDisplayName(
+            op['companyName'],
+            ids: [op['id'], j['operatorId']],
+          ) ??
+          'Bus operator',
       passenger: '${j['passengerName'] ?? ''}',
       seatCount: (j['seatCount'] as num?)?.toInt() ?? 1,
       total: double.tryParse('${j['total']}') ?? 0,

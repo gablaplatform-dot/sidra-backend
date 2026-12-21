@@ -1,3 +1,4 @@
+import '../../../core/utils/display_labels.dart';
 import '../../../core/utils/parsing.dart';
 import 'ride_location.dart';
 
@@ -33,7 +34,7 @@ class RideDriver {
     return RideDriver(
       lat: asNum(json['lat'])?.toDouble(),
       lng: asNum(json['lng'])?.toDouble(),
-      name: json['name'] as String?,
+      name: entityDisplayName(json['name'], ids: [json['id']]),
       avatarUrl: json['avatarUrl'] as String?,
       phone: contact?['phone'] as String?,
       vehicleModel: json['vehicleModel'] as String?,
@@ -98,7 +99,10 @@ class RideTrip {
     routePolyline: json['routePolyline'] as String?,
     riderConfirmedAt: json['riderConfirmedAt'] as String?,
     acceptedAt: json['acceptedAt'] as String?,
-    driverName: json['driverName'] as String?,
+    driverName: entityDisplayName(
+      json['driverName'],
+      ids: [json['driverId'], (json['driver'] as Map?)?['id']],
+    ),
     requestedAt: json['requestedAt'] as String?,
     completedAt: json['completedAt'] as String?,
   );

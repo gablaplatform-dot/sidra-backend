@@ -1,3 +1,4 @@
+import '../../../core/utils/display_labels.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/location/google_route_map.dart';
 import '../../ride/domain/ride_location.dart';
@@ -28,6 +29,10 @@ class ProviderContactPanel extends ConsumerWidget {
         child: const Text('Reload seller contact'),
       ),
       data: (p) {
+        final business = entityDisplayName(
+          p['businessName'],
+          ids: [providerId, p['id']],
+        );
         final locked = p['contactLocked'] == true;
         final contact = Map<String, dynamic>.from(p['contact'] as Map? ?? {});
         final location = Map<String, dynamic>.from(p['location'] as Map? ?? {});
@@ -88,7 +93,7 @@ class ProviderContactPanel extends ConsumerWidget {
           final fee = double.tryParse(p['contactFee']?.toString() ?? '') ?? 0;
           final isFree = p['contactUnlockFree'] == true;
           return _ContactPass(
-            providerName: p['businessName']?.toString(),
+            providerName: business,
             fee: fee,
             isFree: isFree,
             style: commerceStyle(ref),
@@ -147,10 +152,7 @@ class ProviderContactPanel extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              CommerceTitle(
-                'Contact & location',
-                subtitle: p['businessName']?.toString(),
-              ),
+              CommerceTitle('Contact & location', subtitle: business),
               if (contact['phone'] != null &&
                   contact['phone'].toString().isNotEmpty)
                 line(

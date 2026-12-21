@@ -1,3 +1,4 @@
+import '../../../core/utils/display_labels.dart';
 import '../../../core/widgets/recovery_notice.dart';
 import 'provider_engagement_panel.dart';
 import 'package:flutter/material.dart';
@@ -103,8 +104,12 @@ class _ProviderDetailScreenState extends ConsumerState<ProviderDetailScreen> {
         ),
       ),
       data: (p) {
-        final name = p['businessName']?.toString().trim() ?? '';
-        final business = name.isEmpty ? 'Storefront' : name;
+        final business =
+            entityDisplayName(
+              p['businessName'],
+              ids: [widget.providerId, p['id']],
+            ) ??
+            'Storefront';
         final media = p['media'] as Map? ?? {};
         final location = p['location'] as Map? ?? {};
         final node = findShopNode(categories, p['categoryId']?.toString());

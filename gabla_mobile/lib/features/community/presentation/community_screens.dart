@@ -1,3 +1,4 @@
+import '../../../core/utils/display_labels.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/sharing/share_links.dart';
 import 'package:flutter/material.dart';
@@ -1389,7 +1390,17 @@ class CommunityApplicationsScreen extends ConsumerWidget {
             children: items.map((application) {
               final user = application['user'] as Map? ?? {};
               final post = application['post'] as Map? ?? {};
-              final title = postId == null ? post['title'] : user['name'];
+              final title = postId == null
+                  ? entityDisplayName(
+                          post['title'],
+                          ids: [post['id'], application['postId']],
+                        ) ??
+                        'Job application'
+                  : entityDisplayName(
+                          user['name'],
+                          ids: [user['id'], application['userId']],
+                        ) ??
+                        'Applicant';
               return Card(
                 child: Padding(
                   padding: const EdgeInsets.all(20),
@@ -1397,11 +1408,14 @@ class CommunityApplicationsScreen extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '$title',
+                        title,
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
                       const SizedBox(height: 10),
-                      Text("${application['status']}"),
+                      Text(
+                        enumDisplayLabel(application['status']) ??
+                            'Status unavailable',
+                      ),
                       if (postId != null) ...[
                         Text("${user['email'] ?? ''}"),
                         Text("${application['phone'] ?? ''}"),
