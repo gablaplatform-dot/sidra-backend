@@ -2,9 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
-import '../../../core/widgets/directory_widgets.dart';
 
 import '../../../core/widgets/async_value_view.dart';
+import '../../../core/widgets/recovery_notice.dart';
+import '../../services/presentation/service_action_bar.dart';
 import '../../shop/presentation/listing_detail_shimmer.dart';
 import '../application/guest_house_providers.dart';
 import '../domain/guest_house.dart';
@@ -28,7 +29,8 @@ class _GuestHouseBookingScreenState
   StayUnit _unit = StayUnit.day;
   bool _busy = false;
   String? _acceptedRules;
-  String? _requestId, _error;
+  String? _requestId;
+  bool _requestUnconfirmed = false;
 
   @override
   void dispose() {
@@ -40,7 +42,7 @@ class _GuestHouseBookingScreenState
   void _change(VoidCallback update) => setState(() {
     update();
     _requestId = null;
-    _error = null;
+    _requestUnconfirmed = false;
   });
 
   Future<void> _send(
@@ -50,10 +52,11 @@ class _GuestHouseBookingScreenState
     String rules,
   ) async {
     if (_busy) return;
+    FocusScope.of(context).unfocus();
     _requestId ??= const Uuid().v4();
     setState(() {
       _busy = true;
-      _error = null;
+      _requestUnconfirmed = false;
     });
     try {
       await ref.read(guestHouseRepositoryProvider).book(widget.siteId, {
@@ -70,11 +73,15 @@ class _GuestHouseBookingScreenState
       if (!mounted) return;
       ref.invalidate(guestHouseBookingsProvider((host: false, page: 1)));
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Request sent for host review.')),
+        const SnackBar(
+          content: Text(
+            'Request sent. It’s not confirmed until the host approves.',
+          ),
+        ),
       );
       context.go('$stayRoot/bookings');
-    } catch (error) {
-      if (mounted) setState(() => _error = stayError(error));
+    } catch (_) {
+      if (mounted) setState(() => _requestUnconfirmed = true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -84,7 +91,6 @@ class _GuestHouseBookingScreenState
   Widget build(BuildContext context) {
     final provider = guestHouseDetailsProvider(widget.siteId);
     final state = ref.watch(provider);
-    if (state.isLoading) return const ListingDetailShimmer();
     return Scaffold(
       appBar: AppBar(
         title: const Text('Request a stay'),
@@ -98,6 +104,7 @@ class _GuestHouseBookingScreenState
       ),
       body: AsyncValueView(
         value: state,
+        loading: const ListingDetailShimmer(),
         onRetry: () => ref.invalidate(provider),
         data: (context, details) {
           if (!details.unlocked) {
@@ -145,169 +152,179 @@ class _GuestHouseBookingScreenState
         (site.rules.isEmpty || _acceptedRules == site.rules);
     final colors = Theme.of(context).colorScheme;
 
-    return SafeArea(
-      top: false,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-        children: [
-          StaySectionTitle(site.name),
-          const SizedBox(height: 6),
-          Text(site.address),
-          const SizedBox(height: 16),
-          SegmentedButton<StayUnit>(
-            segments: [
-              for (final unit in StayUnit.values)
-                ButtonSegment(value: unit, label: Text(unit.label)),
-            ],
-            selected: {_unit},
-            onSelectionChanged: _busy
-                ? null
-                : (values) => _change(() {
-                    _unit = values.single;
-                    _rooms.clear();
-                  }),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            _unit == StayUnit.hour
-                ? 'Rates apply per started hour.'
-                : 'Rates apply per started 24-hour period.',
-          ),
-          const SizedBox(height: 12),
-          StayDateField(
-            label: 'Check-in',
-            value: _start,
-            onSelected: (date) {
-              if (!_busy) _change(() => _start = date);
-            },
-          ),
-          const SizedBox(height: 8),
-          StayDateField(
-            label: 'Check-out',
-            value: _end,
-            earliest: _start,
-            onSelected: (date) {
-              if (!_busy) _change(() => _end = date);
-            },
-          ),
-          if (range != null && !canRequest) ...[
-            const SizedBox(height: 8),
-            Text(
-              'Choose a future stay of one hour to 90 days.',
-              style: TextStyle(color: colors.error),
-            ),
-          ],
-          const SizedBox(height: 14),
-          TextField(
-            controller: _guests,
-            keyboardType: TextInputType.number,
-            readOnly: _busy,
-            decoration: const InputDecoration(labelText: 'Number of guests'),
-            onChanged: (_) => _change(() {}),
-          ),
-          const SizedBox(height: 20),
-          const StaySectionTitle('Choose rooms'),
-          const SizedBox(height: 8),
-          if (!canRequest)
-            const Text(
-              'Pick your dates and times to see which rooms are available.',
-            ),
-          for (final room in site.rooms)
-            Card.filled(
-              margin: const EdgeInsets.only(top: 6),
-              child: CheckboxListTile(
-                secondary: const Icon(Icons.bed_outlined),
-                value: _rooms.contains(room.id),
-                title: Text(room.name),
-                subtitle: Text(
-                  [
-                    'Up to ${room.capacity} guests',
-                    if (room.rate(_unit) case final rate?)
-                      '${stayPrice(rate)} / ${_unit.name}'
-                    else
-                      'No ${_unit.label.toLowerCase()} rate',
-                    if (canRequest && !available.contains(room.id))
-                      'Unavailable for this stay',
-                  ].join(' · '),
-                ),
-                onChanged:
-                    _busy ||
-                        (!available.contains(room.id) &&
-                            !_rooms.contains(room.id))
+    return Column(
+      children: [
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            children: [
+              StaySectionTitle(site.name),
+              const SizedBox(height: 6),
+              Text(site.address),
+              const SizedBox(height: 16),
+              SegmentedButton<StayUnit>(
+                segments: [
+                  for (final unit in StayUnit.values)
+                    ButtonSegment(value: unit, label: Text(unit.label)),
+                ],
+                selected: {_unit},
+                onSelectionChanged: _busy
                     ? null
-                    : (checked) => _change(() {
-                        if (checked == true && _rooms.length < 12) {
-                          _rooms.add(room.id);
-                        }
-                        if (checked == false) _rooms.remove(room.id);
+                    : (values) => _change(() {
+                        _unit = values.single;
+                        _rooms.clear();
                       }),
               ),
-            ),
-          if (selected.isNotEmpty && guests > capacity)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                'Choose enough rooms for everyone.',
-                style: TextStyle(color: colors.error),
+              const SizedBox(height: 8),
+              Text(
+                _unit == StayUnit.hour
+                    ? 'Rates apply per started hour.'
+                    : 'Rates apply per started 24-hour period.',
               ),
-            ),
-          const SizedBox(height: 14),
-          if (site.rules.isNotEmpty)
-            Card.filled(
-              margin: const EdgeInsets.only(bottom: 12),
-              child: CheckboxListTile(
-                value: _acceptedRules == site.rules,
-                onChanged: _busy
-                    ? null
-                    : (value) => _change(
-                        () =>
-                            _acceptedRules = value == true ? site.rules : null,
-                      ),
-                title: const Text('I agree to the house rules'),
-                subtitle: Text(site.rules),
+              const SizedBox(height: 12),
+              StayDateField(
+                label: 'Check-in',
+                value: _start,
+                onSelected: (date) {
+                  if (!_busy) _change(() => _start = date);
+                },
               ),
-            ),
-          TextField(
-            controller: _note,
-            readOnly: _busy,
-            maxLength: 600,
-            maxLines: 2,
-            onChanged: (_) => _change(() {}),
-            decoration: const InputDecoration(
-              labelText: 'Message to host (optional)',
-              hintText: 'Arrival plans or any requests',
+              const SizedBox(height: 8),
+              StayDateField(
+                label: 'Check-out',
+                value: _end,
+                earliest: _start,
+                onSelected: (date) {
+                  if (!_busy) _change(() => _end = date);
+                },
+              ),
+              if (range != null && !canRequest) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Choose a future stay of one hour to 90 days.',
+                  style: TextStyle(color: colors.error),
+                ),
+              ],
+              const SizedBox(height: 14),
+              TextField(
+                controller: _guests,
+                keyboardType: TextInputType.number,
+                readOnly: _busy,
+                decoration: const InputDecoration(
+                  labelText: 'Number of guests',
+                ),
+                onChanged: (_) => _change(() {}),
+              ),
+              const SizedBox(height: 20),
+              const StaySectionTitle('Choose rooms'),
+              const SizedBox(height: 8),
+              if (!canRequest)
+                const Text(
+                  'Pick your dates and times to see which rooms are available.',
+                ),
+              for (final room in site.rooms)
+                Card.filled(
+                  margin: const EdgeInsets.only(top: 6),
+                  child: CheckboxListTile(
+                    secondary: const Icon(Icons.bed_outlined),
+                    value: _rooms.contains(room.id),
+                    title: Text(room.name),
+                    subtitle: Text(
+                      [
+                        'Up to ${room.capacity} guests',
+                        if (room.rate(_unit) case final rate?)
+                          '${stayPrice(rate)} / ${_unit.name}'
+                        else
+                          'No ${_unit.label.toLowerCase()} rate',
+                        if (canRequest && !available.contains(room.id))
+                          'Unavailable for this stay',
+                      ].join(' · '),
+                    ),
+                    onChanged:
+                        _busy ||
+                            (!available.contains(room.id) &&
+                                !_rooms.contains(room.id))
+                        ? null
+                        : (checked) => _change(() {
+                            if (checked == true && _rooms.length < 12) {
+                              _rooms.add(room.id);
+                            }
+                            if (checked == false) _rooms.remove(room.id);
+                          }),
+                  ),
+                ),
+              if (selected.isNotEmpty && guests > capacity)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    'Choose enough rooms for everyone.',
+                    style: TextStyle(color: colors.error),
+                  ),
+                ),
+              const SizedBox(height: 14),
+              if (site.rules.isNotEmpty)
+                Card.filled(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  child: CheckboxListTile(
+                    value: _acceptedRules == site.rules,
+                    onChanged: _busy
+                        ? null
+                        : (value) => _change(
+                            () => _acceptedRules = value == true
+                                ? site.rules
+                                : null,
+                          ),
+                    title: const Text('I agree to the house rules'),
+                    subtitle: Text(site.rules),
+                  ),
+                ),
+              TextField(
+                controller: _note,
+                readOnly: _busy,
+                maxLength: 600,
+                maxLines: 2,
+                onChanged: (_) => _change(() {}),
+                decoration: const InputDecoration(
+                  labelText: 'Message to host (optional)',
+                  hintText: 'Arrival plans or any requests',
+                ),
+              ),
+              if (total > 0) ...[
+                Text(
+                  'Estimated total: ${stayPrice(total)}',
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+                Text(
+                  '${selected.length} rooms · $units ${_unit.name}${units == 1 ? '' : 's'}',
+                ),
+              ],
+              const SizedBox(height: 8),
+              const Text(
+                'Your stay is not confirmed until the host approves. '
+                'Arrange payment directly with the host.',
+              ),
+            ],
+          ),
+        ),
+        if (_requestUnconfirmed)
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 4, 16, 0),
+            child: RecoveryNotice(
+              title: 'Request not confirmed',
+              message: bookingRequestNotConfirmed,
             ),
           ),
-          if (total > 0)
-            DirectoryListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Estimated stay total'),
-              subtitle: Text(
-                '${selected.length} rooms · $units ${_unit.name}${units == 1 ? '' : 's'}',
-              ),
-              trailing: Text(
-                stayPrice(total),
-                style: const TextStyle(fontWeight: FontWeight.w800),
-              ),
-            ),
-          const SizedBox(height: 8),
-          const Text(
-            'The host must approve your request. Arrange payment directly with the host.',
-          ),
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(_error!, style: TextStyle(color: colors.error)),
-            ),
-          const SizedBox(height: 12),
-          FilledButton(
+        ServiceActionBar(
+          child: FilledButton(
             onPressed: valid && !_busy
                 ? () => _send(range!, guests, total, site.rules)
                 : null,
-            child: Text(_busy ? 'Sending…' : 'Send booking request'),
+            child: Text(
+              _busy ? bookingRequestPendingLabel : bookingRequestLabel,
+            ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

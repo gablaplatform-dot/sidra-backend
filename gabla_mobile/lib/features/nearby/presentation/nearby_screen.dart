@@ -10,7 +10,7 @@ import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 import '../../../core/theme/app_theme_style.dart';
 import '../../../core/utils/money.dart';
-import '../../../core/network/api_exception.dart';
+import '../../../core/widgets/recovery_notice.dart';
 import '../../settings/application/theme_controller.dart';
 import '../application/nearby_controller.dart';
 import '../domain/nearby_result.dart';
@@ -27,6 +27,7 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen> {
   final _queryFocus = FocusNode();
   final _listScroll = ScrollController();
   final _sheetController = DraggableScrollableController();
+  final _resultsHeaderKey = GlobalKey();
   ScrollController? _activeResultsScroll;
   bool _listOnly = false, _areaMoved = false;
   bool _searchHidden = false, _sheetHidden = false, _events = false;
@@ -73,7 +74,9 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen> {
           .indexWhere((i) => i.id == item.id);
       if (scroll == null || !scroll.hasClients || index < 0) return;
       final scale = MediaQuery.textScalerOf(context).scale(1);
-      final target = (100 * scale + index * 180 * scale)
+      final headerHeight = _resultsHeaderKey.currentContext?.size?.height
+          ?? 100 * scale;
+      final target = (headerHeight + index * 180 * scale)
           .clamp(0.0, scroll.position.maxScrollExtent)
           .toDouble();
       if (MediaQuery.disableAnimationsOf(context)) {
@@ -95,13 +98,34 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen> {
     context.push(route);
   }
 
+  void _toggleView() {
+    _queryFocus.unfocus();
+    setState(() {
+      _listOnly = !_listOnly;
+      _sheetHidden = false;
+    });
+  }
+
   Future<void> _chooseArea() async {
+    _queryFocus.unfocus();
+    final choice = await showModalBottomSheet<({String? town})>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (_) => const _SearchAreaSheet(),
+    );
+    if (!mounted || choice == null) return;
+    setState(() => _areaMoved = false);
+    if (choice.town case final town?) {
+      await ref.read(nearbyControllerProvider.notifier).useTown(town);
+      return;
+    }
     final place = await pickGoogleLocation(
       context,
       title: 'Where would you like to look?',
     );
     if (place == null || !mounted) return;
-    setState(() => _areaMoved = false);
     await ref.read(nearbyControllerProvider.notifier).usePlace(place);
   }
 
@@ -139,13 +163,7 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen> {
         _queryFocus.unfocus();
         setState(() => _searchHidden = true);
       },
-      onToggleView: () {
-        _queryFocus.unfocus();
-        setState(() {
-          _listOnly = !_listOnly;
-          _sheetHidden = false;
-        });
-      },
+      onToggleView: _toggleView,
     );
     if (_listOnly) {
       return Scaffold(
@@ -185,6 +203,7 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen> {
                   focusRevision: _focusRevision,
                   you: state.origin.isGps ? state.origin.point : null,
                   selectedId: state.selectedId,
+                  onShowList: _toggleView,
                   onSelect: (id) =>
                       _pick(state.items.firstWhere((i) => i.id == id)),
                   onCameraChanged: (point, zoom, gesture) {
@@ -292,9 +311,11 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen> {
           Text(
             state.query.trim().length < 2
                 ? 'What would you like to find?'
-                : response == null
-                ? 'Finding your next stop…'
-                : '${response.total} matches for “${state.query.trim()}”',
+                : state.items.isEmpty && state.result.isLoading
+                ? 'Searching nearby…'
+                : state.items.isEmpty && state.result.hasError
+                ? 'Search unavailable'
+                : '${response?.total ?? 0} matches for “${state.query.trim()}”',
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
@@ -305,7 +326,11 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen> {
           ),
           const SizedBox(height: 5),
           Text(
-            response?.widened == true
+            state.result.isLoading && state.items.isNotEmpty
+                ? 'Showing previous matches while we refresh'
+                : state.result.hasError && state.items.isNotEmpty
+                ? 'Showing the last available matches'
+                : response?.widened == true
                 ? 'Search widened beyond ${state.origin.radiusKm.round()} km · pins are approximate'
                 : 'Nearest matches first · pins are approximate',
             style: TextStyle(
@@ -318,35 +343,44 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen> {
     );
   }
 
-  Widget _empty(NearbyState state) =>
-      Center(child: SingleChildScrollView(child: _emptyContent(state)));
+  Widget _resultsHeader(NearbyState state) => Column(
+    key: _resultsHeaderKey,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _summary(state),
+      if (state.notice case final notice?)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: RecoveryNotice(
+            title: 'Choose your search area',
+            message: notice,
+            icon: Icons.location_off_outlined,
+            actionLabel: 'Choose an area',
+            onRetry: _chooseArea,
+          ),
+        ),
+      if (state.result.isLoading && state.items.isNotEmpty)
+        const Padding(
+          padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: LinearProgressIndicator(semanticsLabel: 'Refreshing results'),
+        ),
+      if (state.result.hasError && !state.result.isLoading)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: RecoveryNotice.fromError(
+            state.result.error,
+            onRetry: ref.read(nearbyControllerProvider.notifier).search,
+          ),
+        ),
+    ],
+  );
 
   Widget _emptyContent(NearbyState state) {
     if (state.result.isLoading) {
-      return const PageLoadingPlaceholder();
+      return const PageLoadingPlaceholder(rows: 2);
     }
-    if (state.result.hasError) {
-      final error = state.result.error;
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                error is ApiException
-                    ? error.message
-                    : 'Search could not load. Try again.',
-              ),
-              TextButton(
-                onPressed: ref.read(nearbyControllerProvider.notifier).search,
-                child: const Text('Try again'),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
+    // The actionable recovery notice is already displayed above the results.
+    if (state.result.hasError) return const SizedBox.shrink();
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(20),
@@ -394,8 +428,8 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen> {
       return ListView(
         controller: controller,
         children: [
-          _summary(state),
-          SizedBox(height: 235, child: _empty(state)),
+          _resultsHeader(state),
+          _emptyContent(state),
         ],
       );
     }
@@ -403,9 +437,7 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen> {
     return CustomScrollView(
       controller: controller,
       slivers: [
-        SliverToBoxAdapter(
-          child: SizedBox(height: 100 * scale, child: _summary(state)),
-        ),
+        SliverToBoxAdapter(child: _resultsHeader(state)),
         SliverFixedExtentList(
           itemExtent: 180 * scale,
           delegate: SliverChildBuilderDelegate(
@@ -541,6 +573,76 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen> {
       ),
     );
   }
+}
+
+class _SearchAreaSheet extends StatefulWidget {
+  const _SearchAreaSheet();
+
+  @override
+  State<_SearchAreaSheet> createState() => _SearchAreaSheetState();
+}
+
+class _SearchAreaSheetState extends State<_SearchAreaSheet> {
+  final _town = TextEditingController();
+
+  @override
+  void dispose() {
+    _town.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final town = _town.text.trim();
+    if (town.isNotEmpty) Navigator.pop(context, (town: town));
+  }
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    top: false,
+    child: SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        0,
+        20,
+        20 + MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            'Choose a search area',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 8),
+          const Text('Search by town without sharing your current location.'),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _town,
+            decoration: const InputDecoration(
+              labelText: 'Town or district',
+              hintText: 'e.g. Entebbe',
+              prefixIcon: Icon(Icons.place_outlined),
+            ),
+            textCapitalization: TextCapitalization.words,
+            textInputAction: TextInputAction.search,
+            onChanged: (_) => setState(() {}),
+            onSubmitted: (_) => _submit(),
+          ),
+          const SizedBox(height: 16),
+          FilledButton(
+            onPressed: _town.text.trim().isEmpty ? null : _submit,
+            child: const Text('Search this town'),
+          ),
+          TextButton.icon(
+            onPressed: () => Navigator.pop(context, (town: null)),
+            icon: const Icon(Icons.map_outlined),
+            label: const Text('Choose an address or map point'),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _ResultCard extends StatelessWidget {

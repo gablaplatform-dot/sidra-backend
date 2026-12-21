@@ -1,3 +1,4 @@
+import '../../../core/network/api_exception.dart';
 import '../../../core/location/google_route_map.dart';
 import '../../ride/domain/ride_location.dart';
 import 'package:flutter/material.dart';
@@ -47,7 +48,7 @@ class ProviderContactPanel extends ConsumerWidget {
           } catch (e) {
             if (context.mounted)
               ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('Could not open this contact: $e')),
+                SnackBar(content: Text(friendlyErrorMessage(e, fallback: 'We couldn’t open this contact.'))),
               );
           }
         }
@@ -124,7 +125,7 @@ class ProviderContactPanel extends ConsumerWidget {
                 } catch (e) {
                   if (context.mounted)
                     ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Could not unlock: $e')),
+                      SnackBar(content: Text(friendlyErrorMessage(e, fallback: 'We couldn’t unlock this contact.'))),
                     );
                 }
                 return;

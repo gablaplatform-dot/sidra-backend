@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart' as gm;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -33,11 +34,8 @@ import 'package:gabla_mobile/features/shop/presentation/shop_screen.dart';
 import 'package:gabla_mobile/features/provider/presentation/provider_onboarding_screen.dart';
 import 'package:gabla_mobile/features/search/application/search_providers.dart';
 import 'package:gabla_mobile/features/search/presentation/search_results_screen.dart';
-import 'package:gabla_mobile/features/services/domain/availability.dart';
-import 'package:gabla_mobile/features/services/domain/booking_config.dart';
-import 'package:gabla_mobile/features/services/domain/booking_selection.dart';
-import 'package:gabla_mobile/features/services/presentation/booking_screen.dart';
-import 'package:gabla_mobile/features/services/presentation/my_bookings_screen.dart';
+import 'package:gabla_mobile/features/guest_houses/domain/guest_house.dart';
+import 'package:gabla_mobile/features/guest_houses/presentation/guest_house_booking_screen.dart';
 import 'package:gabla_mobile/features/services/presentation/services_screen.dart';
 import 'package:gabla_mobile/features/settings/application/theme_controller.dart';
 import 'package:gabla_mobile/features/settings/domain/theme_preferences.dart';
@@ -197,37 +195,49 @@ class FixtureApi extends ApiClient {
           'email': {'sendQuotation': true},
         },
       };
-    } else if (path == '/bookings/provider') {
+    } else if (path == '/guest-houses/host/bookings' ||
+        path == '/guest-houses/bookings') {
       value = {
+        'total': 1,
         'items': [
           {
             'id': 'reservation',
-            'listing': {'name': 'Private consultation'},
-            'startDate': '2026-11-15',
-            'endDate': '2026-11-15',
-            'startTime': '10:00',
-            'endTime': '11:00',
+            'site': {'name': 'Lake House'},
+            'startsAt': '2099-11-15T07:00:00Z',
+            'endsAt': '2099-11-15T08:00:00Z',
             'status': 'pending',
-            'total': 50000,
-            'customer': {
-              'name': 'Amina',
-              'phone': '0772123456',
-              'email': 'amina@example.test',
-              'notes': 'Please prepare a room with step-free access.',
-            },
+            'totalUgx': 50000,
+            'guestName': 'Amina',
+            'guests': 2,
+            'rooms': [
+              {'name': 'Garden room'},
+            ],
+            'note': 'Please prepare a room with step-free access.',
           },
         ],
       };
-    } else if (path == '/bookings/availability') {
+    } else if (path == '/guest-houses/sites/service') {
       value = {
-        'days': {
-          for (var i = 0; i < 100; i++)
-            bookingDate(eatToday().add(Duration(days: i))): {
-              'free': 2,
-              'partlyBooked': false,
+        'site': {
+          'id': 'service',
+          'name': 'Lake House',
+          'address': 'Jinja',
+          'lat': .44,
+          'lng': 33.20,
+          'rooms': [
+            {
+              'id': 'room',
+              'name': 'Garden room',
+              'roomType': 'Double',
+              'capacity': 2,
+              'dailyRate': 50000,
+              'hourlyRate': 10000,
             },
+          ],
         },
-        'slots': <dynamic>[],
+        'unlocked': true,
+        'cost': 0,
+        'balance': 10,
       };
     } else if (path.startsWith('/bus/onboarding')) {
       value = {
@@ -317,6 +327,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
     VisibilityDetectorController.instance.updateInterval = Duration.zero;
   });
   setUpAll(() async {
@@ -361,64 +372,38 @@ void main() {
       ]);
     },
   );
-  test(
-    'service days are inclusive, nights exclusive, and inventory spans the whole stay',
-    () {
-      final now = DateTime.utc(2026, 11, 3, 6), date = DateTime(2026, 11, 4);
-      final availability = Availability(
-        days: {
-          '2026-11-04': const DayAvailability(free: 2, partlyBooked: false),
-          '2026-11-05': const DayAvailability(free: 1, partlyBooked: true),
-        },
-      );
-      BookingSelection pick(BookingUnit unit, int quantity, int guests) =>
-          evaluateBooking(
-            config: BookingConfig(unit: unit, inventory: 2, capacity: 2),
-            start: date,
-            units: 2,
-            quantity: quantity,
-            guests: guests,
-            availability: availability,
-            now: now,
-          );
-      expect(bookingDate(pick(BookingUnit.day, 1, 2).endDate!), '2026-11-05');
-      expect(bookingDate(pick(BookingUnit.night, 1, 2).endDate!), '2026-11-06');
-      expect(pick(BookingUnit.night, 2, 2).error, contains('Only 1'));
-      expect(pick(BookingUnit.day, 1, 3).error, contains('2 guests'));
-      expect(eatToday(DateTime.utc(2026, 11, 3, 23)), DateTime(2026, 11, 4));
-    },
-  );
-  test('hour booking rejects gaps and unloaded availability', () {
-    final result = evaluateBooking(
-      config: const BookingConfig(unit: BookingUnit.hour),
-      start: DateTime(2026, 11, 4),
-      units: 2,
-      quantity: 1,
-      guests: 1,
-      availability: const Availability(),
-      startTime: '10:00',
-      hourly: const Availability(
-        slots: [
-          TimeSlot(time: '10:00', free: 1),
-          TimeSlot(time: '12:00', free: 1),
-        ],
-      ),
-      now: DateTime.utc(2026, 11, 3),
-    );
-    expect(result.error, isNotNull);
-    expect(result.maxQuantity, 0);
+  test('guest house ranges count elapsed hours and days in Kampala', () {
+    final start = DateTime.utc(2099, 11, 14, 22);
+    final range = StayRange(start, start.add(const Duration(hours: 25)));
+    expect(range.units(StayUnit.hour), 25);
+    expect(range.units(StayUnit.day), 2);
+    expect(stayTime(start), contains('15 Nov 2099 · 1:00 AM'));
     expect(
-      evaluateBooking(
-        config: const BookingConfig(unit: BookingUnit.day),
-        start: DateTime(2026, 11, 4),
-        units: 1,
-        quantity: 1,
-        guests: 1,
-        availability: null,
-        now: DateTime.utc(2026, 11, 3),
-      ).error,
-      contains('availability'),
+      range.overlaps(
+        StayRange(range.end, range.end.add(const Duration(hours: 1))),
+      ),
+      isFalse,
     );
+  });
+  test('guest house room rejects overlapping or unsupported bookings', () {
+    final room = StayRoom.fromJson({
+      'id': 'room',
+      'name': 'Garden room',
+      'roomType': 'Double',
+      'capacity': 2,
+      'dailyRate': 50000,
+      'booked': [
+        {'startsAt': '2099-11-15T07:00:00Z', 'endsAt': '2099-11-15T08:00:00Z'},
+      ],
+    });
+    final range = StayRange(
+      DateTime.utc(2099, 11, 15, 7),
+      DateTime.utc(2099, 11, 15, 8),
+    );
+    expect(room.canBook(range, StayUnit.day), isFalse);
+    final free = StayRange(range.end, range.end.add(const Duration(hours: 24)));
+    expect(room.canBook(free, StayUnit.hour), isFalse);
+    expect(room.canBook(free, StayUnit.day), isTrue);
   });
   test(
     'bus draft payload preserves real ticket and recurring-day contracts',
@@ -517,33 +502,26 @@ void main() {
     },
   );
   testWidgets(
-    'provider profile opens bookings and displays time and description',
+    'guest house requests show arrival times, notes and approval controls',
     (tester) async {
       final api = FixtureApi();
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            themeControllerProvider.overrideWith(
-              () => _Theme(AppThemeStyle.gabla),
-            ),
             sessionControllerProvider.overrideWith(_Session.new),
             apiClientProvider.overrideWithValue(api),
           ],
-          child: const MaterialApp(home: ProfileScreen()),
+          child: const MaterialApp(home: GuestHouseBookingsScreen(host: true)),
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Lake House'), findsWidgets);
-      expect(find.text('Change cover'), findsOneWidget);
-      expect(find.byTooltip('Change profile photo'), findsOneWidget);
-      await tester.ensureVisible(find.text('Bookings'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Bookings'));
-      await tester.pumpAndSettle();
-      expect(api.requests, contains('/bookings/provider'));
-      expect(find.text('15 Nov · 10:00 - 11:00'), findsOneWidget);
+      expect(api.requests, contains('/guest-houses/host/bookings'));
+      expect(find.textContaining('15 Nov 2099 · 10:00 AM'), findsOneWidget);
       expect(find.textContaining('step-free access'), findsOneWidget);
-      expect(find.text('Approve'), findsOneWidget);
+      await tester.ensureVisible(find.text('Approve'));
+      await tester.tap(find.text('Approve'));
+      await tester.pumpAndSettle();
+      expect(find.text('Approve this stay?'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -631,8 +609,8 @@ void main() {
     'search': const SearchResultsScreen(initialQuery: 'Lake'),
     'directory': const CategoryDetailScreen(categoryId: 'directory'),
     'profile': const ProfileScreen(),
-    'bookings': const MyBookingsScreen(),
-    'booking': const BookingScreen(listingId: 'service'),
+    'bookings': const GuestHouseBookingsScreen(),
+    'booking': const GuestHouseBookingScreen(siteId: 'service'),
     'listing-form': const ListingFormScreen(),
     'wallet': const WorkspaceScreen(section: 'wallet'),
     'documents': const WorkspaceScreen(section: 'documents'),
@@ -682,6 +660,12 @@ void main() {
           await tester.drag(scrollable.first, const Offset(0, -650));
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
+        }
+        if (entry.key == 'bookings') {
+          expect(find.text('Lake House'), findsOneWidget);
+        } else if (entry.key == 'booking') {
+          expect(find.text('Choose rooms'), findsOneWidget);
+          expect(find.text('Garden room'), findsOneWidget);
         }
         expect(find.textContaining('coming soon'), findsNothing);
         await tester.pumpWidget(const SizedBox.shrink());

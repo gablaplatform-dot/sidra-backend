@@ -1,3 +1,5 @@
+import '../../../core/network/api_exception.dart';
+import '../../payments/payment_attempt.dart';
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -21,6 +23,7 @@ class BusCheckoutState {
 class BusCheckoutController extends FamilyNotifier<BusCheckoutState, String> {
   Timer? _timer;
   bool _polling = false, _alive = true;
+  static const _uncertain = 'unconfirmed';
   String get _key => 'gabla.bus.pending.$arg';
   @override
   BusCheckoutState build(String arg) {
@@ -39,6 +42,10 @@ class BusCheckoutController extends FamilyNotifier<BusCheckoutState, String> {
       if (!_alive) return;
       if (id == null) {
         state = const BusCheckoutState(restoring: false);
+        return;
+      }
+      if (id == _uncertain) {
+        state = const BusCheckoutState(phase: _uncertain, restoring: false);
         return;
       }
       state = BusCheckoutState(
@@ -63,26 +70,64 @@ class BusCheckoutController extends FamilyNotifier<BusCheckoutState, String> {
   Future<void> submit(Map<String, dynamic> body) async {
     if (state.restoring || state.phase != 'form') return;
     state = const BusCheckoutState(phase: 'submitting', restoring: false);
+    var started = false;
     try {
-      final b = await ref.read(busRepositoryProvider).createBooking(body);
+      final prefs = await SharedPreferences.getInstance();
       if (!_alive) return;
-      final id = '${b['bookingId']}';
+      if (!await prefs.setString(_key, _uncertain)) {
+        throw StateError('Booking status could not be saved.');
+      }
+      if (!_alive) {
+        await prefs.remove(_key);
+        return;
+      }
+      started = true;
+      final b = await ref.read(busRepositoryProvider).createBooking(body);
+      final id = b['bookingId']?.toString();
+      if (id == null || id.isEmpty) {
+        throw StateError('Booking did not return a payment reference.');
+      }
+      try {
+        await prefs.setString(_key, id);
+      } catch (_) {
+        // The uncertainty marker prevents another attempt if recovery fails.
+      }
+      if (!_alive) return;
       state = BusCheckoutState(
         phase: 'waiting',
         booking: {...b, 'id': id},
         restoring: false,
       );
-      // A failed local save must not cause another payment initiation.
-      try {
-        await (await SharedPreferences.getInstance()).setString(_key, id);
-      } catch (_) {}
       if (_alive) {
         _startPolling();
         await refresh();
       }
     } catch (e) {
-      if (_alive)
-        state = BusCheckoutState(phase: 'form', restoring: false, error: '$e');
+      if (started && isExplicitCheckoutRejection(e)) {
+        try {
+          final cleared = await (await SharedPreferences.getInstance()).remove(
+            _key,
+          );
+          if (!cleared) throw StateError('Booking status could not be saved.');
+          if (_alive)
+            state = BusCheckoutState(
+              phase: 'form',
+              restoring: false,
+              error: friendlyErrorMessage(e),
+            );
+        } catch (_) {
+          if (_alive)
+            state = const BusCheckoutState(phase: _uncertain, restoring: false);
+        }
+      } else if (_alive) {
+        state = BusCheckoutState(
+          phase: started ? _uncertain : 'restore_error',
+          restoring: false,
+          error: started
+              ? null
+              : 'Could not save your booking status. Retry before starting a new booking.',
+        );
+      }
     }
   }
 
@@ -100,22 +145,28 @@ class BusCheckoutController extends FamilyNotifier<BusCheckoutState, String> {
       if (!_alive) return;
       final status = b['status'];
       final waiting = status == 'pending_payment' && b['expired'] != true;
+      final canRestart =
+          status == 'failed' || status == 'cancelled' || status == 'refunded';
       state = BusCheckoutState(
         phase: waiting
             ? 'waiting'
             : status == 'confirmed'
             ? 'confirmed'
-            : 'failed',
-        booking: b,
+            : canRestart
+            ? 'failed'
+            : 'review',
+        booking: {...b, 'id': id},
         restoring: false,
       );
       if (!waiting) {
         _timer?.cancel();
         ref.invalidate(myTicketsProvider);
         ref.invalidate(tripDetailProvider(arg));
-        try {
-          await (await SharedPreferences.getInstance()).remove(_key);
-        } catch (_) {}
+        if (status == 'confirmed') {
+          try {
+            await (await SharedPreferences.getInstance()).remove(_key);
+          } catch (_) {}
+        }
       }
     } catch (_) {
       if (_alive)
@@ -131,10 +182,24 @@ class BusCheckoutController extends FamilyNotifier<BusCheckoutState, String> {
     }
   }
 
-  void startAgain() {
+  Future<void> startAgain() async {
     if (state.phase != 'failed') return;
     _timer?.cancel();
-    state = const BusCheckoutState(restoring: false);
+    try {
+      final cleared = await (await SharedPreferences.getInstance()).remove(
+        _key,
+      );
+      if (!cleared) throw StateError('Booking status could not be cleared.');
+      if (_alive) state = const BusCheckoutState(restoring: false);
+    } catch (_) {
+      if (_alive)
+        state = BusCheckoutState(
+          phase: 'failed',
+          booking: state.booking,
+          restoring: false,
+          error: 'Could not clear the previous attempt. Please try again.',
+        );
+    }
   }
 }
 

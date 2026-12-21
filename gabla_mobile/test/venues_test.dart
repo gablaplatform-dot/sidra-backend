@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gabla_mobile/core/network/api_exception.dart';
 import 'package:gabla_mobile/core/network/api_client.dart';
 import 'package:gabla_mobile/core/network/network_providers.dart';
 import 'package:gabla_mobile/features/auth/application/session_controller.dart';
@@ -26,6 +27,7 @@ class _VenueApi extends ApiClient {
       );
 
   VenueJson? sent;
+  final bookingPosts = <VenueJson>[];
   VenueJson? contactRequest;
 
   @override
@@ -96,6 +98,13 @@ class _VenueApi extends ApiClient {
     }
     expect(path, '/venues/spaces/garden/bookings');
     sent = body as VenueJson;
+    bookingPosts.add(sent!);
+    if (bookingPosts.length == 1) {
+      throw const ApiException(
+        message: 'Hidden internal error',
+        failure: ApiFailure.timeout,
+      );
+    }
     return {'id': 'request'} as T;
   }
 }
@@ -197,6 +206,26 @@ void main() {
       await tester.tap(find.text('Send booking request'));
       await tester.pumpAndSettle();
 
+      expect(api.bookingPosts, hasLength(1));
+      expect(find.text('Request not confirmed'), findsOneWidget);
+      expect(
+        find.textContaining('Your details are still here'),
+        findsOneWidget,
+      );
+      expect(find.text('Hidden internal error'), findsNothing);
+      await tester.scrollUntilVisible(
+        guestInput.hitTestable(),
+        -100,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(tester.widget<TextField>(guestInput).controller?.text, '30');
+      expect(find.text('Booking history'), findsNothing);
+
+      // A deliberate retry keeps the same idempotency key and draft.
+      await tester.tap(find.text('Send booking request'));
+      await tester.pumpAndSettle();
+      expect(api.bookingPosts, hasLength(2));
+      expect(api.bookingPosts.last, api.bookingPosts.first);
       expect(api.sent?['extraIds'], ['food']);
       expect(api.sent?['expectedTotalUgx'], 800000);
       expect(api.sent?['startsAt'], start.toIso8601String());

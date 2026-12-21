@@ -75,6 +75,7 @@ class NearbyMap extends ConsumerStatefulWidget {
     required this.initialCentre,
     required this.onSelect,
     required this.onCameraChanged,
+    this.onShowList,
     this.selectedId,
     this.you,
     this.focus,
@@ -89,6 +90,7 @@ class NearbyMap extends ConsumerStatefulWidget {
   final LatLng? you, focus;
   final String? selectedId;
   final void Function(String) onSelect;
+  final VoidCallback? onShowList;
   final void Function(LatLng, double, bool) onCameraChanged;
   @override
   ConsumerState<NearbyMap> createState() => _NearbyMapState();
@@ -485,6 +487,13 @@ class _NearbyMapState extends ConsumerState<NearbyMap> {
                 textAlign: TextAlign.center,
                 style: TextStyle(color: c.onSurfaceVariant, fontSize: 11),
               ),
+              if (widget.onShowList != null) ...[
+                const SizedBox(height: 12),
+                FilledButton.tonal(
+                  onPressed: widget.onShowList,
+                  child: const Text('Browse results as a list'),
+                ),
+              ],
             ],
           ),
         ),

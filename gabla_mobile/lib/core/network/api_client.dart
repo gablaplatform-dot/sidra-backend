@@ -91,14 +91,13 @@ class ApiClient {
       );
       final bytes = Uint8List.fromList(response.data ?? []);
       if (bytes.length < 4 || String.fromCharCodes(bytes.take(4)) != '%PDF') {
-        throw ApiException(message: 'The document response was not a PDF.');
+        throw ApiException(
+          message: 'We couldn’t open this document. Please try again.',
+        );
       }
       return bytes;
-    } on DioException catch (e) {
-      throw ApiException(
-        message: 'Could not open the document.',
-        statusCode: e.response?.statusCode,
-      );
+    } on DioException catch (error) {
+      throw ApiException.fromDio(error);
     }
   }
 
@@ -154,15 +153,11 @@ class ApiClient {
       }
       return body['data'] as T;
     } on DioException catch (error) {
-      final body = error.response?.data;
-      final errorBody = body is Map ? body['error'] as Map? : null;
-      throw ApiException(
-        message:
-            errorBody?['message'] as String? ??
-            error.message ??
-            'The request failed.',
-        statusCode: error.response?.statusCode,
-        code: errorBody?['code'] as String?,
+      throw ApiException.fromDio(error);
+    } on TypeError {
+      throw const ApiException(
+        message: 'Gabla couldn’t read the response. Please try again.',
+        failure: ApiFailure.service,
       );
     }
   }

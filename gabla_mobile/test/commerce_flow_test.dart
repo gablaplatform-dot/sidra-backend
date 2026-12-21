@@ -224,7 +224,7 @@ void main() {
     },
   );
   test(
-    'partial checkout clears only successful sellers; quick buy preserves the bag',
+    'partial checkout keeps unconfirmed orders in the bag; quick buy preserves it',
     () async {
       final repo = Orders();
       final container = ProviderContainer(
@@ -271,10 +271,10 @@ void main() {
             phone: '0700000000',
           );
       expect(container.read(cartControllerProvider), {'b': 1});
-      expect(
-        container.read(checkoutControllerProvider).value!.failedProviderNames,
-        ['B'],
-      );
+      final result = container.read(checkoutControllerProvider).value!;
+      expect(result.failedProviderNames, isEmpty);
+      expect(result.unconfirmedProviderNames, ['B']);
+      expect(result.allSucceeded, isFalse);
       container.read(cartControllerProvider.notifier).add('a');
       await container
           .read(checkoutControllerProvider.notifier)

@@ -48,7 +48,7 @@ class NearbyState {
 
 class NearbyController extends AutoDisposeNotifier<NearbyState> {
   Timer? _debounce;
-  int _generation = 0;
+  int _generation = 0, _locationGeneration = 0;
   bool _alive = true;
   @override
   NearbyState build() {
@@ -71,6 +71,7 @@ class NearbyController extends AutoDisposeNotifier<NearbyState> {
   }
 
   void setQuery(String query) {
+    if (query.trim() == state.query.trim()) return;
     _debounce?.cancel();
     _generation++;
     state = state.copyWith(
@@ -91,7 +92,7 @@ class NearbyController extends AutoDisposeNotifier<NearbyState> {
     if (state.origin.point == null && state.origin.district != null) {
       await useTown(state.origin.district!);
     } else {
-      await search();
+      await search(keepResults: false);
     }
   }
 
@@ -101,13 +102,19 @@ class NearbyController extends AutoDisposeNotifier<NearbyState> {
     }
   }
 
-  Future<void> search() async {
+  Future<void> search({bool keepResults = true}) async {
     _debounce?.cancel();
     final request = ++_generation;
     if (state.query.trim().length < 2) return;
     final query = state.query;
     final origin = state.origin;
-    state = state.copyWith(result: const AsyncLoading(), clearSelected: true);
+    final previous = keepResults
+        ? state.result
+        : const AsyncData(NearbyResponse());
+    state = state.copyWith(
+      result: const AsyncLoading<NearbyResponse>().copyWithPrevious(previous),
+      clearSelected: !keepResults,
+    );
     try {
       final response = await ref
           .read(nearbyRepositoryProvider)
@@ -115,16 +122,23 @@ class NearbyController extends AutoDisposeNotifier<NearbyState> {
       if (!_alive || request != _generation) return;
       state = state.copyWith(
         result: AsyncData(response),
-        selectedId: response.items.isEmpty ? null : response.items.first.id,
+        selectedId: response.items.any((item) => item.id == state.selectedId)
+            ? state.selectedId
+            : response.items.firstOrNull?.id,
+        clearSelected: response.items.isEmpty,
       );
     } catch (error, stack) {
       if (_alive && request == _generation) {
-        state = state.copyWith(result: AsyncError(error, stack));
+        state = state.copyWith(
+          result: AsyncError<NearbyResponse>(error, stack)
+              .copyWithPrevious(previous),
+        );
       }
     }
   }
 
   void searchArea(LatLng point) {
+    _locationGeneration++;
     state = state.copyWith(
       origin: NearbyOrigin(
         label: 'Selected map area',
@@ -132,19 +146,21 @@ class NearbyController extends AutoDisposeNotifier<NearbyState> {
         radiusKm: state.origin.radiusKm,
       ),
       clearNotice: true,
+      locating: false,
     );
-    search();
+    search(keepResults: false);
   }
 
   Future<void> useMyLocation() async {
     if (state.locating) return;
+    final request = ++_locationGeneration;
     state = state.copyWith(locating: true, clearNotice: true);
     try {
       final location = await ref
           .read(deviceLocationServiceProvider)
           .currentLocation()
           .timeout(const Duration(seconds: 15));
-      if (!_alive) return;
+      if (!_alive || request != _locationGeneration) return;
       state = state.copyWith(
         origin: NearbyOrigin(
           radiusKm: state.origin.radiusKm,
@@ -154,9 +170,9 @@ class NearbyController extends AutoDisposeNotifier<NearbyState> {
         ),
         locating: false,
       );
-      await search();
+      await search(keepResults: false);
     } catch (_) {
-      if (_alive) {
+      if (_alive && request == _locationGeneration) {
         state = state.copyWith(
           locating: false,
           notice:
@@ -167,6 +183,7 @@ class NearbyController extends AutoDisposeNotifier<NearbyState> {
   }
 
   Future<void> usePlace(RideLocation place) async {
+    _locationGeneration++;
     state = state.copyWith(
       origin: NearbyOrigin(
         radiusKm: state.origin.radiusKm,
@@ -176,18 +193,19 @@ class NearbyController extends AutoDisposeNotifier<NearbyState> {
       clearNotice: true,
       locating: false,
     );
-    await search();
+    await search(keepResults: false);
   }
 
   Future<void> useTown(String town) async {
-    if (town.trim().isEmpty || state.locating) return;
+    if (town.trim().isEmpty) return;
+    final request = ++_locationGeneration;
     state = state.copyWith(locating: true, clearNotice: true);
     try {
       final location = await ref
           .read(deviceLocationServiceProvider)
           .geocodeAddress(town.trim())
           .timeout(const Duration(seconds: 12));
-      if (!_alive) return;
+      if (!_alive || request != _locationGeneration) return;
       state = state.copyWith(
         origin: NearbyOrigin(
           radiusKm: state.origin.radiusKm,
@@ -196,9 +214,9 @@ class NearbyController extends AutoDisposeNotifier<NearbyState> {
         ),
         locating: false,
       );
-      await search();
+      await search(keepResults: false);
     } catch (_) {
-      if (_alive) {
+      if (_alive && request == _locationGeneration) {
         state = state.copyWith(
           locating: false,
           notice:

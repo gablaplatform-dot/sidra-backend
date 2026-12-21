@@ -1,3 +1,4 @@
+import '../../../core/network/api_exception.dart';
 import 'dart:io';
 import '../../../core/location/google_location_service.dart';
 import 'package:geocoding/geocoding.dart';
@@ -20,10 +21,10 @@ class DeviceLocationService {
     }
     if (permission == LocationPermission.denied ||
         permission == LocationPermission.deniedForever) {
-      throw StateError('Location permission was denied.');
+      throw UserFacingException('Allow location in your phone settings, or set your pickup manually.');
     }
     if (!await Geolocator.isLocationServiceEnabled()) {
-      throw StateError(
+      throw UserFacingException(
         'Turn on location services to use your current position.',
       );
     }
@@ -51,7 +52,7 @@ class DeviceLocationService {
   Future<RideLocation> geocodeAddress(String address) async {
     if (Platform.isAndroid) return _google.geocode(address);
     final results = await locationFromAddress(address);
-    if (results.isEmpty) throw StateError('Could not find that address.');
+    if (results.isEmpty) throw UserFacingException('Could not find that address.');
     final first = results.first;
     return RideLocation(
       lat: first.latitude,

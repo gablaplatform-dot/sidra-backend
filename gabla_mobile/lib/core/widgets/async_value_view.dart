@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../network/api_exception.dart';
+import 'recovery_notice.dart';
 
 /// Renders an [AsyncValue] with a quiet placeholder while loading,
 /// a retry-able error view on failure, else the data. Every list/detail
@@ -28,29 +28,8 @@ class AsyncValueView<T> extends StatelessWidget {
       loading: () => loading ?? const PageLoadingPlaceholder(),
       error: (error, stack) => Center(
         child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(
-                Icons.error_outline,
-                size: 36,
-                color: Colors.redAccent,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                error is ApiException ? error.message : 'Something went wrong.',
-                textAlign: TextAlign.center,
-              ),
-              if (onRetry != null) ...[
-                const SizedBox(height: 12),
-                OutlinedButton(
-                  onPressed: onRetry,
-                  child: const Text('Try again'),
-                ),
-              ],
-            ],
-          ),
+          padding: const EdgeInsets.all(16),
+          child: RecoveryNotice.fromError(error, onRetry: onRetry),
         ),
       ),
     );

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/widgets/directory_widgets.dart';
 import '../../../core/discovery/discovery_widgets.dart';
 import '../../../core/widgets/async_value_view.dart';
+import '../../../core/widgets/recovery_notice.dart';
 import '../../shop/presentation/commerce_widgets.dart';
 import '../../shop/application/commerce_providers.dart';
 import '../application/search_providers.dart';
@@ -29,14 +30,30 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
   }
 
   void _search() {
-    setState(() => _query = _controller.text.trim());
-    if (_query.isNotEmpty)
-      trackCommerce(ref, {'type': 'search', 'query': _query});
+    final next = _controller.text.trim();
+    FocusScope.of(context).unfocus();
+    if (next == _query) {
+      if (next.isNotEmpty) _retry();
+      return;
+    }
+    setState(() => _query = next);
+    if (next.isNotEmpty) {
+      trackCommerce(ref, {'type': 'search', 'query': next});
+    }
+  }
+
+  void _retry() {
+    final provider = searchResultsProvider(_query);
+    if (!ref.read(provider).isLoading) ref.invalidate(provider);
   }
 
   @override
   Widget build(BuildContext context) {
     final result = ref.watch(searchResultsProvider(_query));
+    final previous = result.valueOrNull;
+    final showingPrevious = previous != null &&
+        !previous.isEmpty &&
+        (result.isLoading || result.hasError);
     return Scaffold(
       appBar: const CommerceAppBar(title: 'Find it on Gabla'),
       body: ListView(
@@ -120,9 +137,21 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
               ),
             ),
             const SizedBox(height: 16),
-            AsyncValueView(
-              value: result,
-              onRetry: () => ref.invalidate(searchResultsProvider(_query)),
+            if (showingPrevious && result.isLoading)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 12),
+                child: LinearProgressIndicator(semanticsLabel: 'Refreshing results'),
+              ),
+            if (showingPrevious && result.hasError && !result.isLoading)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: RecoveryNotice.fromError(result.error, onRetry: _retry),
+              ),
+            AsyncValueView<SearchResult>(
+              value: showingPrevious
+                  ? AsyncData(previous)
+                  : result,
+              onRetry: _retry,
               data: (context, r) {
                 final listings = r.listings
                     .where(
@@ -140,7 +169,7 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
                     : r.categories.take(0).toList();
                 if (listings.isEmpty && providers.isEmpty && categories.isEmpty)
                   return CommerceEmpty(
-                    title: 'Try another search',
+                    title: 'No results found',
                     message:
                         'No matches for “$_query” in this section. Try a broader term.',
                     action: 'Browse services',

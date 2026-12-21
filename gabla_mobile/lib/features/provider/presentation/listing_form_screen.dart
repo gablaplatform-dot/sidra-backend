@@ -196,7 +196,7 @@ class _ListingFormScreenState extends ConsumerState<ListingFormScreen> {
       );
       if (mounted) setState(() => _detectedLocation = located);
     } catch (e) {
-      if (mounted) setState(() => _locationError = '$e');
+      if (mounted) setState(() => _locationError = friendlyErrorMessage(e, fallback: 'We couldn’t find this location. Check location settings and try again.'));
     } finally {
       if (mounted) setState(() => _locating = false);
     }
@@ -208,7 +208,7 @@ class _ListingFormScreenState extends ConsumerState<ListingFormScreen> {
   }) async {
     final bytes = await file.readAsBytes();
     if (bytes.length > 12 * 1024 * 1024) {
-      throw StateError('Choose a photo smaller than 12 MB.');
+      throw const UserFacingException('Choose a photo smaller than 12 MB.');
     }
     final api = ref.read(apiClientProvider);
     final uploaded = await api.uploadMedia(
@@ -273,7 +273,7 @@ class _ListingFormScreenState extends ConsumerState<ListingFormScreen> {
         }
       });
     } catch (error) {
-      if (mounted) setState(() => _error = '$error');
+      if (mounted) setState(() => _error = friendlyErrorMessage(error));
     } finally {
       if (mounted) setState(() => _uploadingPhoto = false);
     }
@@ -1025,7 +1025,7 @@ class _ListingFormScreenState extends ConsumerState<ListingFormScreen> {
         if (!mounted) return;
         setState(() {
           _busy = false;
-          _error = '$e';
+          _error = friendlyErrorMessage(e, fallback: 'We couldn’t save your listing.');
         });
         return;
       }
@@ -1079,7 +1079,7 @@ class _ListingFormScreenState extends ConsumerState<ListingFormScreen> {
       if (mounted)
         setState(() {
           _busy = false;
-          _error = '$e';
+          _error = friendlyErrorMessage(e, fallback: 'We couldn’t save your listing.');
         });
     }
   }
