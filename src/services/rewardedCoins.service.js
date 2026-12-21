@@ -149,9 +149,10 @@ export class RewardedCoinsService {
     const amount = params.get("reward_amount") ?? "";
     // Google's SSV examples include both millisecond and microsecond epoch values.
     const timestamp = Math.floor(Number(timestampRaw) / (timestampRaw.length === 16 ? 1000 : 1));
-    // AdMob's signed dashboard verification request can have no intent; acknowledge without credit.
+    // The signed dashboard probe can use a different ad unit. It carries no account
+    // metadata, and only this early return acknowledges it without touching the wallet.
     if (!intent) {
-      if (adUnit === this.verificationUnit?.split("/")[1]) {
+      if (this.verificationUnit && !params.get("user_id")) {
         this.diagnostic("SIGNED_PROBE_ACCEPTED");
         return;
       }
