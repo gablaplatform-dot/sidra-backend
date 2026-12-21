@@ -21,7 +21,8 @@ const adUnitId = "ca-app-pub-1234567890123456/1234567890"; // Unit fixture; no A
 const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
 const now = Date.parse("2026-12-21T12:00:00Z");
 const settings = { ADMOB_REWARDS_ENABLED: "true", ADMOB_REWARDED_ANDROID_UNIT_ID: adUnitId };
-let service, alice, bob, outsider, server, base;
+let service, openService, alice, bob, outsider, server, base;
+const openSettings = { ...settings, ADMOB_REWARDS_OPEN_PILOT: "true" };
 const allows = (...users) => readRewardConfig({ ...settings, ADMOB_REWARD_TESTER_IDS: users.join(",") });
 const tokenFor = (sub) => signAccessToken({
   payload: { sub, role: "user" }, secret: env.jwtSecret, issuer: env.jwtIssuer, ttlSeconds: 300
@@ -52,10 +53,14 @@ before(async () => {
     config: allows(alice, bob), now: () => now,
     resolveKey: async (id) => id === "123" ? publicKey : undefined
   });
+  openService = new RewardedCoinsService({
+    config: readRewardConfig(openSettings), now: () => now,
+    resolveKey: async (id) => id === "123" ? publicKey : undefined
+  });
   const app = express();
-  app.use("/payments", buildPaymentRoutes({
-    paymentController: new Proxy({}, { get: () => (_req, res) => res.sendStatus(404) }), rewardedCoins: service
-  }));
+  const unusedController = new Proxy({}, { get: () => (_req, res) => res.sendStatus(404) });
+  app.use("/payments", buildPaymentRoutes({ paymentController: unusedController, rewardedCoins: service }));
+  app.use("/preview-payments", buildPaymentRoutes({ paymentController: unusedController, rewardedCoins: openService }));
   app.use(errorMiddleware);
   server = app.listen(0, "127.0.0.1");
   await new Promise((resolve, reject) => server.on("listening", resolve).on("error", reject));
@@ -150,4 +155,38 @@ test("revocation, account deactivation and global disable stop fresh credits but
   await disabled.receive(signed);
   await revoked.receive(signed);
   assert.equal((await prisma.coinWallet.findUnique({ where: { userId: bob } })).balance, before + 1);
+});
+
+test("explicit open Preview allows a signed-in active account without a tester ID, still requires correct signed unit, and credits once", async () => {
+  assert.equal(readRewardConfig({ ADMOB_REWARDS_OPEN_PILOT: "true" }), null);
+  assert.equal(readRewardConfig({ ...openSettings, ADMOB_REWARDS_ENABLED: "false" }), null);
+  assert.equal(readRewardConfig({ ...openSettings, ADMOB_REWARD_TESTER_IDS: outsider }), null);
+  assert.equal(readRewardConfig({ ...openSettings, ADMOB_REWARDED_ANDROID_UNIT_ID: "invalid" }), null);
+  assert.equal(readRewardConfig({ ...openSettings, ADMOB_REWARDED_ANDROID_UNIT_ID: "ca-app-pub-3940256099942544/5224354917" }), null);
+  assert.equal(readRewardConfig({ ...settings, ADMOB_REWARDS_OPEN_PILOT: "TRUE" }), null);
+  const offerUrl = base + "/preview-payments/coins/ad-rewards";
+  const headers = { Authorization: "Bearer " + tokenFor(outsider) };
+  assert.equal((await fetch(offerUrl, { method: "POST" })).status, 401);
+  const offer = await fetch(offerUrl, { headers });
+  assert.equal(offer.status, 200);
+  assert.deepEqual((await offer.json()).data, { adUnitId, coins: 1, dailyLimit: 5 });
+  const begin = await fetch(offerUrl, { method: "POST", headers });
+  assert.equal(begin.status, 200);
+  const { data: { intent } } = await begin.json();
+  const wallet = () => prisma.coinWallet.findUniqueOrThrow({ where: { userId: outsider } });
+  const before = (await wallet()).balance;
+  const signed = (overrides = {}) => base + url(intent, {
+    transaction_id: "aabbccddeeffbaba", ...overrides
+  }).replace("/payments/", "/preview-payments/");
+  assert.equal((await fetch(signed({ ad_unit: "1111111111" }))).status, 400);
+  assert.equal((await fetch(signed().replace("reward_amount=1", "reward_amount=2"))).status, 400);
+  await prisma.user.update({ where: { id: outsider }, data: { isActive: false } });
+  assert.equal((await fetch(signed())).status, 403);
+  assert.equal((await wallet()).balance, before);
+  await prisma.user.update({ where: { id: outsider }, data: { isActive: true } });
+  assert.equal((await fetch(signed())).status, 200);
+  assert.equal((await fetch(signed())).status, 200);
+  assert.equal((await wallet()).balance, before + 1);
+  assert.equal((await openService.status(outsider, intent)).status, "credited");
+  await assert.rejects(openService.status(alice, intent), /not found/);
 });
