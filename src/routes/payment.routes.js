@@ -24,7 +24,7 @@ export const buildPaymentRoutes = ({ paymentController, rewardedCoins = new Rewa
       else res.json({ data });
     } catch (error) { next(error); }
   };
-  router.get("/coins/ad-rewards", signedIn, rewardHandler(() => rewardedCoins.offer()));
+  router.get("/coins/ad-rewards", signedIn, rewardHandler((req) => rewardedCoins.offer(req.user.id)));
   router.post("/coins/ad-rewards", signedIn, rewardHandler((req) => rewardedCoins.begin(req.user.id)));
   router.get("/coins/ad-rewards/:intent", signedIn, rewardHandler((req) => rewardedCoins.status(req.user.id, req.params.intent)));
   router.get("/webhooks/admob/reward", rewardHandler((req) => rewardedCoins.receive(req.originalUrl)));
