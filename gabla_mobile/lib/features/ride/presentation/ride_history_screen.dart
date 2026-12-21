@@ -118,7 +118,7 @@ class _TripRow extends StatelessWidget {
       title: Text(trip.dropoff?.address ?? 'Gabla Car'),
       subtitle: Text(
         [
-          _historyStatusLabel[trip.status] ?? trip.status,
+          _historyStatusLabel[trip.status] ?? 'Status unavailable',
           if (dateText != null) _shortDate(dateText),
         ].join(' · '),
       ),
@@ -149,3 +149,4 @@ String _shortDate(String iso) {
   ];
   return '${months[date.month - 1]} ${date.day}';
 }
+

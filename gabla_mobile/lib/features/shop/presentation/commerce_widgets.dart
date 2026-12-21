@@ -1,3 +1,4 @@
+import '../../../core/utils/display_labels.dart';
 import '../../../core/theme/form_style.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter/material.dart';
@@ -221,55 +222,78 @@ class CommerceAttributes extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     children: [
       for (final entry in values.entries)
-        if (entry.value != null &&
-            entry.value.toString().isNotEmpty &&
-            !(entry.value is List && (entry.value as List).isEmpty))
-          Builder(
-            builder: (context) {
-              final field = fields
-                  .where((f) => f['key'] == entry.key)
-                  .firstOrNull;
-              final value = entry.value is bool
-                  ? (entry.value == true ? 'Yes' : 'No')
-                  : entry.value is List
-                  ? (entry.value as List).join(', ')
-                  : entry.value.toString();
-              final label =
-                  field?['label']?.toString() ??
-                  entry.key.replaceAllMapped(
-                    RegExp('[A-Z]'),
-                    (m) => ' ${m[0]}',
-                  );
-              final text = field?['unit'] == null
-                  ? value
-                  : '$value ${field!['unit']}';
-              final uri = Uri.tryParse(
-                value.startsWith('www.') ? 'https://$value' : value,
-              );
-              final link =
-                  field?['type'] == 'url' &&
-                  uri != null &&
-                  ['https', 'http'].contains(uri.scheme);
-              return DirectoryListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(
-                  label,
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-                subtitle: Text(
-                  text,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w500,
-                    color: link ? Theme.of(context).colorScheme.primary : null,
-                  ),
-                ),
-                trailing: link ? const Icon(Icons.open_in_new, size: 16) : null,
-                onTap: link
-                    ? () => launchUrl(uri, mode: LaunchMode.externalApplication)
-                    : null,
-              );
-            },
-          ),
+        ?_attributeRow(context, entry),
     ],
   );
+
+  Widget? _attributeRow(BuildContext context, MapEntry<String, dynamic> entry) {
+    final field = fields.where((f) => f['key'] == entry.key).firstOrNull;
+    final type = field?['type'];
+    final value = _displayAnswer(entry.value, field);
+    if (value == null) return null;
+    final label =
+        entityDisplayName(field?['label']) ??
+        entry.key
+            .replaceAllMapped(RegExp(r'(?<=[a-z])([A-Z])'), (m) => ' ${m[0]}')
+            .replaceAll('_', ' ');
+    // Do not append units to dates, links, enumerated options or booleans.
+    final unit = entry.value is num ? entityDisplayName(field?['unit']) : null;
+    final uri = Uri.tryParse(
+      value.startsWith('www.') ? 'https://$value' : value,
+    );
+    final link =
+        type == 'url' &&
+        uri != null &&
+        uri.host.isNotEmpty &&
+        ['http', 'https'].contains(uri.scheme);
+    return DirectoryListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(label, style: Theme.of(context).textTheme.bodySmall),
+      subtitle: Text(
+        unit == null ? value : '$value $unit',
+        style: TextStyle(
+          fontWeight: FontWeight.w500,
+          color: link ? Theme.of(context).colorScheme.primary : null,
+        ),
+      ),
+      trailing: link ? const Icon(Icons.open_in_new, size: 16) : null,
+      onTap: link
+          ? () => launchUrl(uri, mode: LaunchMode.externalApplication)
+          : null,
+    );
+  }
+}
+
+String? _displayAnswer(Object? answer, Map? field, {bool allowRaw = true}) {
+  if (answer is List) {
+    final parts = answer
+        .map((item) => _displayAnswer(item, field))
+        .whereType<String>();
+    return parts.isEmpty ? null : parts.join(', ');
+  }
+  if (answer is bool) return answer ? 'Yes' : 'No';
+  if (answer is Map) {
+    final id = answer['id'] ?? answer['value'];
+    return entityDisplayName(answer['label'], ids: [id]) ??
+        entityDisplayName(answer['name'], ids: [id]) ??
+        _displayAnswer(
+          id is String || id is num ? id : null,
+          field,
+          allowRaw: answer['id'] == null,
+        );
+  }
+  if (answer is! String && answer is! num) return null;
+  final options = field?['options'];
+  if (options is List) {
+    for (final option in options.whereType<Map>()) {
+      final id = option['value'] ?? option['id'];
+      if (id?.toString() == answer.toString()) {
+        return entityDisplayName(option['label'], ids: [id]) ??
+            entityDisplayName(option['name'], ids: [id]) ??
+            (allowRaw ? entityDisplayName(answer) : null);
+      }
+    }
+  }
+  if (!allowRaw) return null;
+  return answer is num ? answer.toString() : entityDisplayName(answer);
 }

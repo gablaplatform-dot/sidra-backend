@@ -1,3 +1,4 @@
+import '../../../core/utils/display_labels.dart';
 import '../../../core/utils/parsing.dart';
 import '../../services/domain/add_on.dart';
 import '../../services/domain/booking_config.dart';
@@ -64,7 +65,7 @@ class Product {
       providerOnlinePaymentsEnabled:
           provider?['onlinePaymentsEnabled'] != false,
       id: json['id'] as String,
-      name: json['name'] as String? ?? 'Product',
+      name: entityDisplayName(json['name'], ids: [json['id']]) ?? 'Product',
       price: asDouble(json['price']),
       originalPrice: asNum(json['originalPrice'])?.toDouble(),
       discountPercent: asInt(json['discountPercent']),
@@ -74,7 +75,10 @@ class Product {
       description: json['description'] as String?,
       distanceKm: asNum(json['distanceKm'])?.toDouble(),
       providerId: provider?['id'] as String? ?? json['providerId'] as String?,
-      providerName: provider?['businessName'] as String?,
+      providerName: entityDisplayName(
+        provider?['businessName'],
+        ids: [provider?['id'], json['providerId']],
+      ),
       imageUrl: image,
       gallery: gallery,
       bookable:
@@ -173,3 +177,4 @@ class Product {
     address: address,
   );
 }
+

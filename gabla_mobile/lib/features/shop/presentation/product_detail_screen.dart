@@ -1,3 +1,4 @@
+import '../../../core/utils/display_labels.dart';
 import '../../../core/network/api_exception.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -10,6 +11,7 @@ import '../../../core/widgets/page_band.dart';
 import '../../../core/motion/design_transitions.dart';
 import '../../cart/application/cart_controller.dart';
 import '../../coins/rental_preview_gate.dart';
+import '../../provider/application/provider_providers.dart';
 import '../../provider/presentation/provider_contact_panel.dart';
 import '../../renting/listing_role.dart';
 import '../application/shop_providers.dart';
@@ -131,6 +133,20 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
           : detail();
     }
 
+    final listingSellerName = entityDisplayName(
+      p.providerName,
+      ids: [p.providerId],
+    );
+    final providerName =
+        listingSellerName ??
+        (p.providerId == null
+            ? null
+            : entityDisplayName(
+                ref
+                    .watch(providerDetailProvider(p.providerId!))
+                    .valueOrNull?['businessName'],
+                ids: [p.providerId],
+              ));
     final title = CommerceTitle(
       p.name,
       subtitle: [
@@ -338,7 +354,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
           if (p.providerId != null)
             section([
               CommerceTitle(
-                p.providerName ?? 'Seller',
+                providerName ?? 'Shop details unavailable',
                 action: () => context.push('/provider/${p.providerId}'),
                 label: 'Visit shop',
               ),

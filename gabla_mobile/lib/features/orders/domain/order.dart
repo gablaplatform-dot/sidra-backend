@@ -1,3 +1,4 @@
+import '../../../core/utils/display_labels.dart';
 import '../../../core/utils/parsing.dart';
 
 /// An order's lifecycle status. Mirrors `ORDER_STATUS` in
@@ -59,8 +60,14 @@ class Order {
     createdAt:
         DateTime.tryParse(json['createdAt'] as String? ?? '') ?? DateTime.now(),
     providerName:
-        (json['provider'] as Map?)?['businessName'] as String? ??
-        json['providerName'] as String?,
+        entityDisplayName(
+          (json['provider'] as Map?)?['businessName'],
+          ids: [(json['provider'] as Map?)?['id'], json['providerId']],
+        ) ??
+        entityDisplayName(
+          json['providerName'],
+          ids: [json['providerId'], (json['provider'] as Map?)?['id']],
+        ),
   );
 
   final String? providerId, providerAvatar;

@@ -1,3 +1,4 @@
+import '../../../core/utils/display_labels.dart';
 import '../../../core/utils/parsing.dart';
 
 /// One entry in the "choose your driver" list/map - an available driver near
@@ -19,7 +20,7 @@ class NearbyDriver {
     id: json['id'] as String,
     lat: asNum(json['lat'])!.toDouble(),
     lng: asNum(json['lng'])!.toDouble(),
-    name: json['name'] as String?,
+    name: entityDisplayName(json['name'], ids: [json['id']]),
     avatarUrl: json['avatarUrl'] as String?,
     vehicleModel: json['vehicleModel'] as String?,
     licensePlate: json['licensePlate'] as String?,
@@ -37,3 +38,4 @@ class NearbyDriver {
   final double? ratingAvg;
   final double? distanceKm;
 }
+

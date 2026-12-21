@@ -1,3 +1,4 @@
+import '../../../core/utils/display_labels.dart';
 import '../../../core/utils/parsing.dart';
 
 class BusTicketType {
@@ -68,8 +69,11 @@ class BusTrip {
           DateTime.tryParse('${j['departureAt'] ?? j['departAt'] ?? ''}') ??
           DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
       price: asDouble(j['priceFrom'] ?? j['minPrice'] ?? j['price']),
-      companyName: o['companyName'] as String?,
-      parkName: o['parkName'] as String?,
+      companyName: entityDisplayName(
+        o['companyName'],
+        ids: [o['id'], j['operatorId']],
+      ),
+      parkName: entityDisplayName(o['parkName'], ids: [o['parkId']]),
       seatsAvailable: asInt(j['seatsLeft'] ?? j['seatsAvailable']),
       durationMinutes: asInt(r['durationMinutes']) ?? 0,
       delayMinutes: asInt(j['delayMinutes']) ?? 0,

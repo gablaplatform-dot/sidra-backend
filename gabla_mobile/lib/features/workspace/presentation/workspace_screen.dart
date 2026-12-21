@@ -1,8 +1,10 @@
+import '../../../core/utils/display_labels.dart';
 import '../../../core/network/api_exception.dart';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import 'package:pdfrx/pdfrx.dart';
 import '../../../core/widgets/directory_widgets.dart';
 import '../../../core/discovery/discovery_widgets.dart';
@@ -592,11 +594,12 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Status · ${d['status'] ?? 'inactive'}'),
+            Text('Status · ${enumDisplayLabel(d['status']) ?? 'Unavailable'}'),
             Text(
               'Subscription fee · ${formatUgx(num.tryParse('${d['fee'] ?? 0}'))}',
             ),
-            if (d['expiresAt'] != null) Text('Until ${d['expiresAt']}'),
+            if (DateTime.tryParse('${d['expiresAt']}') case final expiry?)
+              Text('Until ${DateFormat.yMMMd().format(expiry.toLocal())}'),
             if (d['enabled'] == true)
               TextButton(
                 onPressed: () async {
@@ -637,9 +640,13 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
                 leading: const Icon(Icons.receipt_long_outlined),
                 title: Text(formatUgx(num.tryParse('${r['amount'] ?? 0}'))),
                 subtitle: Text(
-                  '${r['type'] ?? r['reference'] ?? r['note'] ?? ''}',
+                  enumDisplayLabel(r['type']) ??
+                      entityDisplayName(r['note']) ??
+                      'Transaction',
                 ),
-                trailing: Text('${r['status'] ?? ''}'),
+                trailing: Text(
+                  enumDisplayLabel(r['status']) ?? 'Status unavailable',
+                ),
               ),
           ],
         );
@@ -671,11 +678,15 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                '${d['type']} · ${d['number']}',
+                [
+                  enumDisplayLabel(d['type']) ?? 'Document',
+                  if (d['number'] case final String number when number.isNotEmpty)
+                    number,
+                ].join(' · '),
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               Text(
-                '${d['emailStatus'] ?? 'Not emailed'}',
+                enumDisplayLabel(d['emailStatus']) ?? 'Not emailed',
                 style: const TextStyle(fontSize: 12),
               ),
               Wrap(
@@ -730,7 +741,7 @@ class _WorkspaceScreenState extends ConsumerState<WorkspaceScreen> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  '${o['status']} · ${formatUgx(num.tryParse('${o['total']}'))}',
+                  '${enumDisplayLabel(o['status']) ?? 'Status unavailable'} · ${formatUgx(num.tryParse('${o['total']}'))}',
                 ),
                 const SizedBox(height: 10),
                 const Text('Review order →'),
