@@ -26,11 +26,14 @@ class CoinArt extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) => Image.asset(
-    'assets/artwork/rental_coin.png',
-    width: size,
-    height: size,
-    excludeFromSemantics: true,
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: size,
+    child: Image.asset(
+      'assets/artwork/rental_coin.png',
+      fit: BoxFit.contain,
+      excludeFromSemantics: true,
+      errorBuilder: (_, _, _) => Icon(Icons.toll_outlined, size: size),
+    ),
   );
 }
 
@@ -172,18 +175,22 @@ class CoinWalletScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 16),
                 FilledButton.icon(
-                  onPressed: rate > 0 && !hasPending
-                      ? () => _buy(context, ref, rate)
-                      : null,
+                  onPressed: rate > 0 ? () => _buy(context, ref, rate) : null,
                   icon: const Icon(Icons.add_rounded),
                   label: const Text('Top up with mobile money'),
                 ),
-                if (hasPending)
-                  const Text('Refresh your wallet to check your last payment.')
-                else if (rate == 0)
+                if (rate <= 0)
                   const Text('Mobile-money top-ups are currently unavailable.')
                 else
                   Text('1 coin = ${formatUgx(rate.toDouble())}'),
+                if (hasPending) ...[
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Coins are added only when payment is confirmed. If you '
+                    'cancelled or didn’t pay, you can start a new top-up. '
+                    'If you already paid, refresh before paying again.',
+                  ),
+                ],
                 if (topups.isNotEmpty) ...[
                   const SizedBox(height: 24),
                   Text(
