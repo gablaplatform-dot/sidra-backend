@@ -51,23 +51,37 @@ export function createGoogleKeyProvider({ fetchKeys = globalThis.fetch, now = Da
 }
 
 const googleKey = createGoogleKeyProvider();
+const silent = () => {};
+const lastDiagnostic = new Map();
+function logVerificationStage(stage) {
+  const now = Date.now();
+  if (now - (lastDiagnostic.get(stage) ?? -Infinity) < 60_000) return;
+  lastDiagnostic.set(stage, now);
+  process.stdout.write(JSON.stringify({ event: "admob_ssv", stage }) + "\n");
+}
 
 // Preserve the provider-signed query exactly; never reserialize it before verification.
-export async function verifyRewardEnvelope(url, resolveKey = googleKey) {
+export async function verifyRewardEnvelope(url, resolveKey = googleKey, diagnostic = silent) {
   const start = url.indexOf("?");
   const query = start < 0 ? "" : url.slice(start + 1);
   const parsed = query.length <= 4096 &&
     /^([^#]+)&signature=([A-Za-z0-9_-]{1,150}(?:=|%3[dD]){0,2})&key_id=(\d{1,10})$/.exec(query);
-  if (!parsed) throw invalid();
+  if (!parsed) { diagnostic("ENVELOPE_FORMAT"); throw invalid(); }
   const [, signed, signature, keyId] = parsed;
   const params = new URLSearchParams(signed);
   const seen = new Set();
   for (const [name] of params) {
-    if (name === "signature" || name === "key_id" || seen.has(name)) throw invalid();
+    if (name === "signature" || name === "key_id" || seen.has(name)) { diagnostic("ENVELOPE_PARAMETERS"); throw invalid(); }
     seen.add(name);
   }
-  const key = await resolveKey(keyId);
+  let key;
+  try { key = await resolveKey(keyId); } catch (error) {
+    diagnostic("KEY_FETCH");
+    throw error;
+  }
+  if (!key) diagnostic("KEY_NOT_FOUND");
   if (!key || !verify("sha256", Buffer.from(signed), key, Buffer.from(decodeURIComponent(signature), "base64url"))) {
+    if (key) diagnostic("SIGNATURE_MISMATCH");
     throw invalid();
   }
   return params;
@@ -75,10 +89,10 @@ export async function verifyRewardEnvelope(url, resolveKey = googleKey) {
 
 export class RewardedCoinsService {
   constructor({
-    db = prisma, config = readRewardConfig(), now = Date.now, resolveKey,
+    db = prisma, config = readRewardConfig(), now = Date.now, resolveKey, diagnostic = logVerificationStage,
     verificationUnit = config?.adUnitId ?? productionUnit(process.env.ADMOB_REWARDED_ANDROID_UNIT_ID)
   } = {}) {
-    Object.assign(this, { db, config, now, resolveKey, verificationUnit });
+    Object.assign(this, { db, config, now, resolveKey, verificationUnit, diagnostic });
   }
 
   isEligible(userId) {
@@ -127,7 +141,7 @@ export class RewardedCoinsService {
   }
 
   async receive(url) {
-    const params = await verifyRewardEnvelope(url, this.resolveKey);
+    const params = await verifyRewardEnvelope(url, this.resolveKey, this.diagnostic);
     const intent = params.get("custom_data");
     const eventId = params.get("transaction_id") ?? "";
     const adUnit = params.get("ad_unit") ?? "";
@@ -136,7 +150,15 @@ export class RewardedCoinsService {
     // Google's SSV examples include both millisecond and microsecond epoch values.
     const timestamp = Math.floor(Number(timestampRaw) / (timestampRaw.length === 16 ? 1000 : 1));
     // AdMob's signed dashboard verification request can have no intent; acknowledge without credit.
-    if (!intent && adUnit === this.verificationUnit?.split("/")[1]) return;
+    if (!intent) {
+      if (adUnit === this.verificationUnit?.split("/")[1]) {
+        this.diagnostic("SIGNED_PROBE_ACCEPTED");
+        return;
+      }
+      this.diagnostic(this.verificationUnit ? "SIGNED_PROBE_UNIT_MISMATCH" : "SIGNED_PROBE_UNIT_UNCONFIGURED");
+    } else if (!intentPattern.test(intent)) {
+      this.diagnostic("SIGNED_UNRECOGNIZED_METADATA");
+    }
     if (!intentPattern.test(intent ?? "") || !/^[a-fA-F0-9]{16,128}$/.test(eventId) ||
         !/^\d{10}$/.test(adUnit) || !/^(?:\d{13}|\d{16})$/.test(timestampRaw) ||
         !Number.isSafeInteger(timestamp) || timestamp > this.now() + clockSkew ||

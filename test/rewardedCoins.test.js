@@ -190,3 +190,23 @@ test("explicit open Preview allows a signed-in active account without a tester I
   assert.equal((await openService.status(outsider, intent)).status, "credited");
   await assert.rejects(openService.status(alice, intent), /not found/);
 });
+
+test("callback diagnostics report fixed stages without accepting rejected requests", async () => {
+  const stages = [];
+  const diagnostic = (stage) => stages.push(stage);
+  const checked = new RewardedCoinsService({ config: null, verificationUnit: adUnitId, resolveKey: async () => publicKey, diagnostic });
+  const unknown = new RewardedCoinsService({ config: null, verificationUnit: adUnitId, resolveKey: async () => null, diagnostic });
+  const rejects = async (service, request) => {
+    await assert.rejects(service.receive(request), { code: "INVALID_REWARD" });
+  };
+  await rejects(checked, "/missing-signature");
+  await rejects(unknown, url(""));
+  await rejects(checked, url("").replace("reward_amount=1", "reward_amount=2"));
+  await rejects(checked, url("", { ad_unit: "9876543210" }));
+  await rejects(checked, url("unrelated-metadata"));
+  await checked.receive(url(""));
+  assert.deepEqual(stages, [
+    "ENVELOPE_FORMAT", "KEY_NOT_FOUND", "SIGNATURE_MISMATCH",
+    "SIGNED_PROBE_UNIT_MISMATCH", "SIGNED_UNRECOGNIZED_METADATA", "SIGNED_PROBE_ACCEPTED"
+  ]);
+});
