@@ -8,6 +8,7 @@ import '../../core/network/network_providers.dart';
 import '../../core/utils/money.dart';
 import '../auth/application/session_controller.dart';
 import '../payments/presentation/payment_sheet.dart';
+import 'ad_reward_option.dart';
 
 const coinWalletPath = '/profile/coins';
 
@@ -191,6 +192,16 @@ class CoinWalletScreen extends ConsumerWidget {
                     'If you already paid, refresh before paying again.',
                   ),
                 ],
+                AdRewardOption(
+                  key: ValueKey(
+                    ref.watch(
+                      sessionControllerProvider.select(
+                        (s) => s.valueOrNull?.user.id,
+                      ),
+                    ),
+                  ),
+                  onBalanceChanged: () => ref.invalidate(coinWalletProvider),
+                ),
                 if (topups.isNotEmpty) ...[
                   const SizedBox(height: 24),
                   Text(
