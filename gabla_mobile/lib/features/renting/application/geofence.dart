@@ -1,3 +1,4 @@
+import '../../../core/network/api_exception.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -24,10 +25,10 @@ Future<Position> currentDevicePosition() async {
   }
   if (permission == LocationPermission.denied ||
       permission == LocationPermission.deniedForever) {
-    throw StateError('Location permission was denied.');
+    throw UserFacingException('Location permission was denied.');
   }
   if (!await Geolocator.isLocationServiceEnabled()) {
-    throw StateError('Turn on location services to continue.');
+    throw UserFacingException('Turn on location services to continue.');
   }
   return Geolocator.getCurrentPosition(
     locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),

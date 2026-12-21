@@ -2,6 +2,7 @@ import '../../nearby/presentation/nearby_entry.dart';
 import 'design_launcher.dart';
 import 'test_notification_card.dart';
 import '../../settings/application/theme_controller.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -74,7 +75,11 @@ class HomeScreen extends ConsumerWidget {
         PageBand(color: colors.surfaceContainerHigh, children: [search]),
       ],
     };
-    sections.add(const TestNotificationCard());
+    // Keep the internal diagnostic off the customer and presentation home.
+    if (kDebugMode &&
+        const bool.fromEnvironment('GABLA_SHOW_PUSH_TEST_CARD')) {
+      sections.add(const TestNotificationCard());
+    }
 
     return Scaffold(
       bottomNavigationBar: _HomeDock(signedIn: signedIn),

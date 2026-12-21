@@ -85,6 +85,9 @@ class CoinWalletScreen extends ConsumerWidget {
       amount: (coins * rate).toDouble(),
       title: 'Buy $coins coins',
       waitingCloseLabel: 'Close · check again in your coin wallet',
+      // A new pack selection creates a fresh idempotent attempt. The wallet
+      // history retains any previous payment without blocking this one.
+      persistAttemptRecovery: false,
       extraBody: {
         'coins': coins,
         'expectedRateUgx': rate,

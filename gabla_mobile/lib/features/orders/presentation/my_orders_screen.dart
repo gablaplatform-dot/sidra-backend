@@ -1,3 +1,4 @@
+import '../../../core/network/api_exception.dart';
 import '../../../core/widgets/async_value_view.dart';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
@@ -73,7 +74,7 @@ class _MyOrdersScreenState extends ConsumerState<MyOrdersScreen> {
                 loading: () => const CommerceLoading(),
                 error: (e, _) => CommerceEmpty(
                   title: 'Couldn’t load your orders',
-                  message: '$e',
+                  message: friendlyErrorMessage(e),
                   action: 'Try again',
                   onAction: () => ref.invalidate(myOrdersProvider),
                 ),
@@ -276,14 +277,14 @@ class OrderReceiptCard extends ConsumerWidget {
               if (order.canPay)
                 FilledButton(
                   onPressed: () async {
-                    final paid = await showCommercePayment(
+                    await showCommercePayment(
                       context,
                       endpoint:
                           '/payments/orders/${Uri.encodeComponent(order.id)}/pay',
                       amount: order.total,
                       title: 'Pay for ${order.reference}',
                     );
-                    if (paid == true) ref.invalidate(myOrdersProvider);
+                    if (context.mounted) ref.invalidate(myOrdersProvider);
                   },
                   child: const Text('Pay now'),
                 ),
@@ -397,12 +398,11 @@ class _OrderPdfScreenState extends ConsumerState<OrderPdfScreen> {
         if (snapshot.hasError)
           return CommerceEmpty(
             title: 'Couldn’t open this document',
-            message: '${snapshot.error}',
+            message: friendlyErrorMessage(snapshot.error),
             action: 'Try again',
             onAction: () => setState(_load),
           );
-        if (!snapshot.hasData)
-          return const PageLoadingPlaceholder();
+        if (!snapshot.hasData) return const PageLoadingPlaceholder();
         return PdfViewer.data(
           snapshot.data!,
           sourceName: '${widget.document['id']}.pdf',

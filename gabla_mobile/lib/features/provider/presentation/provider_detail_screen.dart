@@ -1,3 +1,4 @@
+import '../../../core/widgets/recovery_notice.dart';
 import 'provider_engagement_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -63,6 +64,7 @@ class _ProviderDetailScreenState extends ConsumerState<ProviderDetailScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
       try {
         final api = ref.read(apiClientProvider);
         final device = await ref.read(commerceDeviceIdProvider.future);
@@ -89,12 +91,15 @@ class _ProviderDetailScreenState extends ConsumerState<ProviderDetailScreen> {
       ),
       error: (error, _) => Scaffold(
         appBar: const CommerceAppBar(title: 'Storefront'),
-        body: CommerceEmpty(
-          title: 'Couldn’t load this shop',
-          message: error.toString(),
-          action: 'Try again',
-          onAction: () =>
-              ref.invalidate(providerDetailProvider(widget.providerId)),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: RecoveryNotice.fromError(
+              error,
+              onRetry: () =>
+                  ref.invalidate(providerDetailProvider(widget.providerId)),
+            ),
+          ),
         ),
       ),
       data: (p) {

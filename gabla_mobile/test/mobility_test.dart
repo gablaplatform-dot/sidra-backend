@@ -365,7 +365,10 @@ void main() {
       addTearDown(c.dispose);
       await c.read(rideFlowControllerProvider.notifier).cancel();
       expect(c.read(rideFlowControllerProvider).trip?.id, 'demo');
-      expect(c.read(rideFlowControllerProvider).error, isNotNull);
+      expect(
+        c.read(rideFlowControllerProvider).trackingError,
+        contains("whether this ride was cancelled"),
+      );
     },
   );
   test(

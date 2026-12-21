@@ -65,6 +65,7 @@ class RideTrip {
     this.estimatedDistanceKm,
     this.estimatedDurationMin,
     this.finalFare,
+    this.paymentMethod,
     this.driver,
     this.routePolyline,
     this.pickup,
@@ -90,6 +91,7 @@ class RideTrip {
     estimatedDistanceKm: asNum(json['estimatedDistanceKm'])?.toDouble(),
     estimatedDurationMin: asInt(json['estimatedDurationMin']),
     finalFare: asNum(json['finalFare'])?.toDouble(),
+    paymentMethod: json['paymentMethod'] as String?,
     driver: json['driver'] != null
         ? RideDriver.fromJson(json['driver'] as Map<String, dynamic>)
         : null,
@@ -108,6 +110,7 @@ class RideTrip {
   final double? estimatedDistanceKm;
   final int? estimatedDurationMin;
   final double? finalFare;
+  final String? paymentMethod;
   final RideDriver? driver;
   final String? routePolyline;
   final RideLocation? pickup, dropoff;

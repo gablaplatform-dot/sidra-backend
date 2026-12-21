@@ -455,6 +455,8 @@ class _CheckoutResultView extends StatelessWidget {
         CommerceTitle(
           result.allSucceeded
               ? 'Sent to your sellers.'
+              : result.unconfirmedProviderNames.isNotEmpty
+              ? 'Some orders couldn’t be confirmed.'
               : 'Some sellers need another try.',
           subtitle: payment == 'online'
               ? 'You can pay from My orders after each seller accepts.'
@@ -483,16 +485,25 @@ class _CheckoutResultView extends StatelessWidget {
             ),
             leading: const Icon(Icons.error_outline),
           ),
+        for (final name in result.unconfirmedProviderNames)
+          DirectoryListTile(
+            title: Text(name),
+            subtitle: const Text(
+              'Check My orders before resending. The seller may have received your order.',
+            ),
+            leading: const Icon(Icons.help_outline),
+          ),
         const SizedBox(height: 20),
         FilledButton(
           onPressed: () => context.go('/orders'),
           child: const Text('Track my orders'),
         ),
         if (!result.allSucceeded) ...[
-          FilledButton(
-            onPressed: onRetry,
-            child: const Text('Retry remaining orders'),
-          ),
+          if (result.unconfirmedProviderNames.isEmpty)
+            FilledButton(
+              onPressed: onRetry,
+              child: const Text('Review unsent orders'),
+            ),
           TextButton(
             onPressed: () => context.go('/cart'),
             child: const Text('Return to bag'),

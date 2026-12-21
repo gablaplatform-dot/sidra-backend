@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gabla_mobile/core/network/api_client.dart';
 import 'package:gabla_mobile/core/network/network_providers.dart';
@@ -123,6 +124,13 @@ void main() {
   testWidgets('closing an unpaid prompt allows a fresh idempotent attempt', (
     tester,
   ) async {
+    // Older builds may still have a pending coin payment in secure storage.
+    // Explicitly starting a new top-up must not restore that transaction.
+    FlutterSecureStorage.setMockInitialValues({
+      'gabla.payment.attempt.["viewer","/payments/coins/topups",null]':
+          '["old-pending",null]',
+    });
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
     final api = _WalletApi(balance: 0);
     await _openWallet(tester, api);
     await _startTopUp(tester);

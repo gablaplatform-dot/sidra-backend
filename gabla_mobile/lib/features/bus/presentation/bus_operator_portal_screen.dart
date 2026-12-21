@@ -1,3 +1,4 @@
+import '../../../core/network/api_exception.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -71,7 +72,7 @@ class _BusOperatorPortalScreenState
       await action();
       if (mounted) reload();
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = friendlyErrorMessage(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -414,7 +415,7 @@ class _BusOperatorPortalScreenState
                         if (context.mounted)
                           ScaffoldMessenger.of(
                             context,
-                          ).showSnackBar(SnackBar(content: Text('$e')));
+                          ).showSnackBar(SnackBar(content: Text(friendlyErrorMessage(e))));
                       }
                     },
                     child: const Text('Save route'),

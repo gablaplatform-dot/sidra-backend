@@ -1,3 +1,4 @@
+import '../../../core/network/api_exception.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -100,13 +101,13 @@ class _BusOperatorLoginScreenState
                               );
                           final session = Session.fromJson(data);
                           if (!session.user.roles.contains('bus_operator'))
-                            throw StateError(
+                            throw UserFacingException(
                               'Use the account invited for your bus company.',
                             );
                           if ((data['busOperator']
                                   as Map?)?['onboardingStatus'] !=
                               'registered')
-                            throw StateError(
+                            throw UserFacingException(
                               'Complete your company invitation before signing in.',
                             );
                           await ref
@@ -118,7 +119,7 @@ class _BusOperatorLoginScreenState
                           if (mounted)
                             setState(() {
                               _busy = false;
-                              _error = '$e';
+                              _error = friendlyErrorMessage(e, fallback: 'We couldn’t sign you in. Please try again.');
                             });
                         }
                       },

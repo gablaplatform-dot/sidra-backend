@@ -1,3 +1,4 @@
+import '../../../core/network/api_exception.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -35,7 +36,7 @@ class ProviderEngagementPanel extends ConsumerWidget {
         if (context.mounted)
           ScaffoldMessenger.of(
             context,
-          ).showSnackBar(SnackBar(content: Text('$e')));
+          ).showSnackBar(SnackBar(content: Text(friendlyErrorMessage(e))));
       }
     }
 

@@ -1,3 +1,4 @@
+import '../../../core/network/api_exception.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/network_providers.dart';
@@ -165,7 +166,7 @@ class RentingSearchController extends Notifier<RentingSearchState> {
         loading: false,
       );
     } catch (e) {
-      state = state.copyWith(loading: false, error: '$e');
+      state = state.copyWith(loading: false, error: friendlyErrorMessage(e));
     }
   }
 

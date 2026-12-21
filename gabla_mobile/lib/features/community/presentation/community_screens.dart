@@ -1,3 +1,4 @@
+import '../../../core/network/api_exception.dart';
 import '../../../core/sharing/share_links.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -247,10 +248,38 @@ class _CommunityHubScreenState extends ConsumerState<CommunityHubScreen> {
         final items = communityItems(data),
             total = (data['total'] as num?)?.toInt() ?? items.length;
         if (items.isEmpty) {
-          return CommunityEmptyState(
-            event: event,
-            private: private,
-            workers: _workers,
+          final filtered = [
+            _q,
+            _category,
+            _type,
+            _workplace,
+            _district,
+          ].any((value) => value.isNotEmpty);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              CommunityEmptyState(
+                event: event,
+                private: private,
+                workers: _workers,
+              ),
+              if (_page > 1)
+                TextButton(
+                  onPressed: () => setState(() => _page--),
+                  child: const Text('Previous page'),
+                ),
+              if (filtered)
+                TextButton(
+                  onPressed: () {
+                    _search.clear();
+                    setState(() {
+                      _q = _category = _type = _workplace = _district = '';
+                      _page = 1;
+                    });
+                  },
+                  child: const Text('Clear search and filters'),
+                ),
+            ],
           );
         }
         return Column(
@@ -377,9 +406,18 @@ class _CommunityHubScreenState extends ConsumerState<CommunityHubScreen> {
               )
             : RefreshIndicator(
                 onRefresh: () async {
-                  ref.invalidate(communityEndpointProvider(endpoint));
+                  try {
+                    final refreshed = ref.refresh(
+                      communityEndpointProvider(endpoint).future,
+                    );
+                    await refreshed;
+                  } catch (_) {
+                    // The results panel shows the error with a retry action.
+                  }
                 },
                 child: ListView(
+                  key: PageStorageKey((widget.kind, widget.scope)),
+                  physics: const AlwaysScrollableScrollPhysics(),
                   padding: event && !private
                       ? EdgeInsets.zero
                       : const EdgeInsets.fromLTRB(18, 8, 18, 24),
@@ -901,7 +939,7 @@ class _CommunityDetailScreenState extends ConsumerState<CommunityDetailScreen> {
       if (mounted)
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('$e')));
+        ).showSnackBar(SnackBar(content: Text(friendlyErrorMessage(e))));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1406,7 +1444,11 @@ class CommunityApplicationsScreen extends ConsumerWidget {
                                       ScaffoldMessenger.of(
                                         context,
                                       ).showSnackBar(
-                                        SnackBar(content: Text('$e')),
+                                        SnackBar(
+                                          content: Text(
+                                            friendlyErrorMessage(e),
+                                          ),
+                                        ),
                                       );
                                   }
                                 },

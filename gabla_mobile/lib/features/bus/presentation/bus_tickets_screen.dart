@@ -1,3 +1,4 @@
+import '../../../core/network/api_exception.dart';
 import 'bus_pickup_button.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -95,7 +96,7 @@ class _BusTicketsScreenState extends ConsumerState<BusTicketsScreen> {
       if (mounted)
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text(e.toString())));
+        ).showSnackBar(SnackBar(content: Text(friendlyErrorMessage(e, fallback: 'We couldn’t open this ticket.'))));
     } finally {
       if (mounted) setState(() => _busy = null);
     }

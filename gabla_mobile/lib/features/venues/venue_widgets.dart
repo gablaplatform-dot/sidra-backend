@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../services/presentation/service_action_bar.dart';
+
 import '../../core/network/api_exception.dart';
 import '../../core/widgets/directory_widgets.dart';
 import '../guest_houses/domain/guest_house.dart' show stayTime;
@@ -65,13 +67,7 @@ class VenuePage extends StatelessWidget {
       floatingActionButton: fab,
       bottomNavigationBar: footer == null
           ? null
-          : SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
-                child: footer,
-              ),
-            ),
+          : ServiceActionBar(child: footer!),
     ),
   );
 }

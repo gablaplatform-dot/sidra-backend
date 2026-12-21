@@ -2,78 +2,98 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:gabla_mobile/features/provider/presentation/listing_form_screen.dart';
+import 'package:gabla_mobile/features/guest_houses/application/guest_house_providers.dart';
+import 'package:gabla_mobile/features/guest_houses/domain/guest_house.dart';
+import 'package:gabla_mobile/features/guest_houses/presentation/guest_house_host_screen.dart';
+import 'package:gabla_mobile/features/professionals/professional_data.dart';
+import 'package:gabla_mobile/features/professionals/professional_manage.dart';
+
+// The form's ListView precedes the scrollables inside editable text fields.
+Finder get _verticalScroll => find
+    .descendant(of: find.byType(Form), matching: find.byType(Scrollable))
+    .first;
 
 void main() {
-  Future<void> pump(WidgetTester tester) async {
+  testWidgets('guest house room editor exposes capacity and booking rates', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          listingFormDataProvider.overrideWith(
-            (ref, id) async => {
-              'products': <dynamic>[],
-              'services': <dynamic>[],
-              'provider': <String, dynamic>{},
-              'collections': <dynamic>[],
-              'listing': null,
-            },
+          hostGuestHouseSitesProvider.overrideWith(
+            (_) async => [
+              StaySite.fromJson({
+                'id': 'site',
+                'name': 'Garden court',
+                'address': 'Kampala',
+                'lat': .35,
+                'lng': 32.61,
+              }),
+            ],
           ),
         ],
-        child: const MaterialApp(
-          home: ListingFormScreen(initialType: 'service'),
-        ),
+        child: const MaterialApp(home: GuestHouseHostScreen()),
       ),
     );
     await tester.pumpAndSettle();
-    final scrollable = find.byType(Scrollable).first;
-    await tester.scrollUntilVisible(
-      find.text('Accept online bookings'),
-      300,
-      scrollable: scrollable,
-    );
-    // `scrollUntilVisible` stops as soon as it's merely intersecting the
-    // viewport, which can leave it clipped at the very edge - nudge further.
-    for (var i = 0; i < 5; i++) {
-      final rect = tester.getRect(find.text('Accept online bookings'));
-      if (rect.top >= 0 && rect.bottom <= 600) break;
-      await tester.drag(scrollable, const Offset(0, -150));
-      await tester.pumpAndSettle();
-    }
-    await tester.tap(find.text('Accept online bookings'));
+    await tester.tap(find.text('Add room'));
     await tester.pumpAndSettle();
-  }
-
-  testWidgets('hour unit shows the rooms/guests counters', (tester) async {
-    await pump(tester);
-
-    expect(find.text('Rooms / spaces'), findsOneWidget);
-    expect(find.text('Guests per room / space'), findsOneWidget);
-    expect(find.text('Minimum duration'), findsOneWidget);
-    expect(find.text('Maximum duration'), findsOneWidget);
+    expect(find.text('Maximum guests'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.textContaining('Hourly rate'),
+      150,
+      scrollable: _verticalScroll,
+    );
+    expect(find.textContaining('Hourly rate'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.textContaining('Daily rate'),
+      150,
+      scrollable: _verticalScroll,
+    );
+    expect(find.textContaining('Daily rate'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Accept new booking requests'),
+      200,
+      scrollable: _verticalScroll,
+    );
+    expect(find.text('Accept new booking requests'), findsOneWidget);
   });
 
-  testWidgets(
-    'appointment unit hides the rooms/guests/duration counters',
-    (tester) async {
-      await pump(tester);
-
-      // 'hour' is the default Price unit - switch it to 'appointment'.
-      await tester.tap(find.widgetWithText(DropdownButtonFormField<String>, 'hour'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('appointment').last);
-      await tester.pumpAndSettle();
-
-      expect(find.text('Rooms / spaces'), findsNothing);
-      expect(find.text('Guests per room / space'), findsNothing);
-      expect(find.text('Minimum duration'), findsNothing);
-      expect(find.text('Maximum duration'), findsNothing);
-      // Still relevant for a single-slot appointment.
-      expect(find.text('Days ahead bookable'), findsOneWidget);
-      expect(find.text('Advance notice (hours)'), findsOneWidget);
-      expect(
-        find.textContaining('customers pick a date and start time'),
-        findsOneWidget,
-      );
-    },
-  );
+  testWidgets('professional service editor does not ask for room inventory', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          managedProfessionalsProvider.overrideWith(
+            (_) async => [
+              Professional.fromJson({
+                'id': 'pro',
+                'name': 'Garden design',
+                'profession': 'Designer',
+                'location': 'Kampala',
+                'photo': '',
+              }),
+            ],
+          ),
+        ],
+        child: const MaterialApp(home: ManageProfessionalScreen(id: 'pro')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add a service'));
+    await tester.pumpAndSettle();
+    expect(find.text('Service details'), findsOneWidget);
+    expect(find.text('Service name *'), findsOneWidget);
+    expect(find.text('Price in UGX *'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Show this service'),
+      200,
+      scrollable: _verticalScroll,
+    );
+    expect(find.text('Show this service'), findsOneWidget);
+    expect(find.text('Maximum guests'), findsNothing);
+    expect(find.textContaining('Hourly rate'), findsNothing);
+    expect(find.text('Accept new booking requests'), findsNothing);
+  });
 }

@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:gabla_mobile/core/network/api_client.dart';
+import 'package:gabla_mobile/core/network/api_exception.dart';
 import 'package:gabla_mobile/core/network/network_providers.dart';
 import 'package:gabla_mobile/core/theme/app_theme_style.dart';
 import 'package:gabla_mobile/features/auth/application/session_controller.dart';
@@ -129,6 +130,10 @@ class _EventsApi extends ApiClient {
 class _DeniedLocation extends DeviceLocationService {
   @override
   Future<RideLocation> currentLocation() async => throw StateError('Denied');
+
+  @override
+  Future<RideLocation> geocodeAddress(String address) async =>
+      RideLocation(lat: .05, lng: 32.46, address: address);
 }
 
 class _Repository extends NearbyRepository {
@@ -211,6 +216,53 @@ void main() {
     subscription.close();
     container.dispose();
   });
+  test('same-area retry retains matches and selection but a new area does not', () async {
+    final repository = _Repository();
+    final container = ProviderContainer(
+      overrides: [
+        nearbyRepositoryProvider.overrideWithValue(repository),
+        sessionControllerProvider.overrideWith(_Session.new),
+      ],
+    );
+    addTearDown(container.dispose);
+    final subscription = container.listen(nearbyControllerProvider, (_, _) {});
+    addTearDown(subscription.close);
+    final notifier = container.read(nearbyControllerProvider.notifier);
+    notifier.setQuery('phones');
+    final initial = notifier.search();
+    final response = NearbyResponse.fromJson({
+      'items': [
+        {'id': 'a', 'name': 'Phone shop'},
+        {'id': 'b', 'name': 'Phone repair'},
+      ],
+      'total': 2,
+    });
+    repository.requests['phones']!.complete(response);
+    await initial;
+    notifier.select('b');
+
+    final retry = notifier.search();
+    var state = container.read(nearbyControllerProvider);
+    expect(state.result.isLoading, isTrue);
+    expect(state.items.length, 2);
+    expect(state.selectedId, 'b');
+    repository.requests['phones']!.completeError(const ApiException(
+      message: 'Check your internet connection.',
+      failure: ApiFailure.offline,
+    ));
+    await retry;
+    state = container.read(nearbyControllerProvider);
+    expect(state.result.hasError, isTrue);
+    expect(state.items.length, 2);
+    expect(state.selectedId, 'b');
+
+    final moved = notifier.setRadius(25);
+    expect(container.read(nearbyControllerProvider).items, isEmpty);
+    repository.requests['phones']!.complete(const NearbyResponse());
+    await moved;
+    expect(container.read(nearbyControllerProvider).selectedId, isNull);
+  });
+
   test(
     'denied GPS keeps the fallback and never claims a user position',
     () async {
@@ -307,13 +359,49 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Map unavailable right now'), findsOneWidget);
-      await tester.tap(find.byTooltip('Show list'));
+      await tester.tap(find.text('Browse results as a list'));
       await tester.pumpAndSettle();
       expect(find.text('Phone repair near you'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },
   );
+  testWidgets('GPS denial offers a usable town search without enabling GPS', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sessionControllerProvider.overrideWith(_Session.new),
+          themeControllerProvider.overrideWith(
+            () => _Theme(AppThemeStyle.discover),
+          ),
+          apiClientProvider.overrideWithValue(_EventsApi()),
+          googleMapsConfiguredProvider.overrideWith((ref) async => false),
+          deviceLocationServiceProvider.overrideWithValue(_DeniedLocation()),
+        ],
+        child: const MaterialApp(home: NearbyScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Browse results as a list'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Use my location'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Location unavailable'), findsOneWidget);
+    await tester.tap(find.text('Choose an area'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Town or district'), 'Entebbe');
+    await tester.pump();
+    await tester.tap(find.text('Search this town'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Around Entebbe'), findsOneWidget);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(NearbyScreen)),
+    );
+    expect(container.read(nearbyControllerProvider).origin.isGps, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final style in AppThemeStyle.values) {
     testWidgets(
       '${style.name} nearby screen fits a narrow phone with enlarged text',

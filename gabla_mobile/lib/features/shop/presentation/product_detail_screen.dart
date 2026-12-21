@@ -1,3 +1,4 @@
+import '../../../core/network/api_exception.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/sharing/share_links.dart';
@@ -80,7 +81,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
         appBar: const CommerceAppBar(title: 'The details'),
         body: CommerceEmpty(
           title: 'This find couldn’t be loaded',
-          message: '${fetched.error}',
+          message: friendlyErrorMessage(fetched.error),
           action: 'Try again',
           onAction: () => ref.invalidate(productDetailProvider(widget.listingId)),
         ),
