@@ -1566,6 +1566,19 @@ CREATE TABLE IF NOT EXISTS coin_wallets (
   userId TEXT NOT NULL PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   balance INTEGER NOT NULL CHECK (balance >= 0)
 );
+CREATE TABLE IF NOT EXISTS ad_coin_rewards (
+  id TEXT PRIMARY KEY NOT NULL,
+  userId TEXT NOT NULL,
+  adUnit TEXT NOT NULL,
+  coins INTEGER NOT NULL,
+  createdAt DATETIME NOT NULL,
+  expiresAt DATETIME NOT NULL,
+  transactionId TEXT UNIQUE,
+  creditedAt DATETIME,
+  FOREIGN KEY (userId) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE
+);
+CREATE INDEX IF NOT EXISTS ad_coin_rewards_userId_createdAt_idx ON ad_coin_rewards(userId, createdAt);
+
 CREATE TABLE IF NOT EXISTS rental_previews (
   userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   listingId TEXT NOT NULL REFERENCES service_products(id) ON DELETE CASCADE,

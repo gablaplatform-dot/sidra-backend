@@ -19,6 +19,17 @@ val mapsLocalProperties = Properties().apply {
     if (file.exists()) file.inputStream().use { load(it) }
 }
 
+val sampleAdMobId = "ca-app-pub-3940256099942544~3347511713"
+val adMobAppId = System.getenv("GABLA_ADMOB_ANDROID_APP_ID")?.trim().orEmpty()
+val rewardAdMode = System.getenv("GABLA_ADMOB_MODE")?.trim().orEmpty()
+require(rewardAdMode in listOf("", "test", "live")) { "Invalid GABLA_ADMOB_MODE." }
+if (rewardAdMode == "live") {
+    require(Regex("ca-app-pub-[0-9]{16}~[0-9]{10}").matches(adMobAppId) &&
+        !adMobAppId.startsWith("ca-app-pub-3940256099942544~")) {
+        "A real Android AdMob app ID is required in live mode."
+    }
+}
+
 android {
     namespace = "com.devcraft.gabla.gabla_mobile"
     compileSdk = flutter.compileSdkVersion
@@ -44,7 +55,9 @@ android {
                 ?: mapsLocalProperties.getProperty("maps.api.key", "")
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        minSdk = maxOf(flutter.minSdkVersion, 24)
+        manifestPlaceholders["ADMOB_APP_ID"] = if (rewardAdMode == "live") adMobAppId else sampleAdMobId
+        manifestPlaceholders["ADMOB_MODE"] = rewardAdMode
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
@@ -69,5 +82,7 @@ flutter {
 }
 
 dependencies {
+    implementation("com.google.android.gms:play-services-ads:25.6.0")
+    implementation("com.google.android.ump:user-messaging-platform:4.0.0")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 }
