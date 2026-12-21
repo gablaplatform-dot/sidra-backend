@@ -202,11 +202,33 @@ test("callback diagnostics report fixed stages without accepting rejected reques
   await rejects(checked, "/missing-signature");
   await rejects(unknown, url(""));
   await rejects(checked, url("").replace("reward_amount=1", "reward_amount=2"));
-  await rejects(checked, url("", { ad_unit: "9876543210" }));
+  await rejects(checked, url("", { ad_unit: "9876543210", user_id: "test-user" }));
   await rejects(checked, url("unrelated-metadata"));
   await checked.receive(url(""));
   assert.deepEqual(stages, [
     "ENVELOPE_FORMAT", "KEY_NOT_FOUND", "SIGNATURE_MISMATCH",
     "SIGNED_PROBE_UNIT_MISMATCH", "SIGNED_UNRECOGNIZED_METADATA", "SIGNED_PROBE_ACCEPTED"
+  ]);
+});
+
+test("signed blank dashboard probe can use another unit without accessing any wallet data", async () => {
+  const db = new Proxy({}, { get() { assert.fail("probe must not access the database"); } });
+  const stages = [];
+  const diagnostic = (stage) => stages.push(stage);
+  const baseOptions = { db, resolveKey: async () => publicKey, diagnostic, now: () => now };
+  const service = new RewardedCoinsService({
+    ...baseOptions, config: readRewardConfig(openSettings), verificationUnit: adUnitId
+  });
+  const unconfigured = new RewardedCoinsService({ ...baseOptions, config: null, verificationUnit: null });
+  const otherUnit = { ad_unit: "9876543210" };
+  await service.receive(url("", otherUnit));
+  await service.receive(url("", { ...otherUnit, user_id: "" }));
+  const noCredit = (promise) => assert.rejects(promise, { code: "INVALID_REWARD" });
+  await noCredit(unconfigured.receive(url("", otherUnit)));
+  await noCredit(service.receive(url("", { ...otherUnit, user_id: "test-user" })));
+  await noCredit(service.receive(url("", otherUnit).split("&signature=")[0]));
+  assert.deepEqual(stages, [
+    "SIGNED_PROBE_ACCEPTED", "SIGNED_PROBE_ACCEPTED",
+    "SIGNED_PROBE_UNIT_UNCONFIGURED", "SIGNED_PROBE_UNIT_MISMATCH", "ENVELOPE_FORMAT"
   ]);
 });
