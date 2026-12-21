@@ -99,7 +99,9 @@ export const buildApp = () => {
     String(value ?? "-")
       .replace(/([?&]token=)[^&\s]+/gi, "$1[redacted]")
       .replace(/(\/(?:onboarding|admin-invites)\/)[^/?\s]+/gi, "$1[redacted]")
-      .replace(/([?&]k=)[0-9a-f]{20,}/gi, "$1[redacted]");
+      .replace(/([?&]k=)[0-9a-f]{20,}/gi, "$1[redacted]")
+      .replace(/(\/coins\/ad-rewards\/)[^/?\s]+/gi, "$1[redacted]")
+      .replace(/(\/webhooks\/admob\/reward)\?[^\s]*/gi, "$1?[redacted]");
   morgan.token("safe-url", (req) => redact(req.originalUrl || req.url));
   morgan.token("safe-referrer", (req) => redact(req.headers.referer || req.headers.referrer));
   app.use(morgan(':remote-addr - :remote-user [:date[clf]] ":method :safe-url HTTP/:http-version" :status :res[content-length] ":safe-referrer" ":user-agent"'));
