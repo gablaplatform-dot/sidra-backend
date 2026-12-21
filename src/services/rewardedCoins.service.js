@@ -20,10 +20,12 @@ const productionUnit = (adUnitId = "") =>
 export function readRewardConfig(env = process.env) {
   const adUnitId = productionUnit(env.ADMOB_REWARDED_ANDROID_UNIT_ID);
   const configuredIds = (env.ADMOB_REWARD_TESTER_IDS ?? "").split(",").map((id) => id.trim()).filter(Boolean);
-  // Production pilot is fail-closed: no wildcard or unrestricted mode.
-  if (env.ADMOB_REWARDS_ENABLED !== "true" || !adUnitId || !configuredIds.length || configuredIds.length > 100 ||
-      !configuredIds.every((id) => /^[A-Za-z0-9][A-Za-z0-9_-]{15,63}$/.test(id))) return null;
-  return { adUnitId, coins: 1, dailyLimit: 5, testerIds: new Set(configuredIds) };
+  const openPilot = env.ADMOB_REWARDS_OPEN_PILOT === "true";
+  // Keep the global kill switch and fail closed on conflicting rollout modes.
+  if (env.ADMOB_REWARDS_ENABLED !== "true" || !adUnitId || configuredIds.length > 100 ||
+      !configuredIds.every((id) => /^[A-Za-z0-9][A-Za-z0-9_-]{15,63}$/.test(id)) ||
+      (openPilot ? configuredIds.length > 0 : configuredIds.length === 0)) return null;
+  return { adUnitId, coins: 1, dailyLimit: 5, openPilot, testerIds: new Set(configuredIds) };
 }
 
 export function createGoogleKeyProvider({ fetchKeys = globalThis.fetch, now = Date.now } = {}) {
@@ -79,18 +81,19 @@ export class RewardedCoinsService {
     Object.assign(this, { db, config, now, resolveKey, verificationUnit });
   }
 
-  isTester(userId) {
-    return typeof userId === "string" && this.config?.testerIds?.has(userId) === true;
+  isEligible(userId) {
+    return typeof userId === "string" && userId.length > 0 &&
+      (this.config?.openPilot === true || this.config?.testerIds?.has(userId) === true);
   }
 
   offer(userId) {
-    return this.isTester(userId) ?
+    return this.isEligible(userId) ?
       { adUnitId: this.config.adUnitId, coins: this.config.coins, dailyLimit: this.config.dailyLimit } : null;
   }
 
   async begin(userId) {
     if (!this.config) throw unavailable();
-    if (!this.isTester(userId)) throw notEligible();
+    if (!this.isEligible(userId)) throw notEligible();
     const now = this.now();
     const dayStart = Math.floor((now + ugandaOffset) / dayMs) * dayMs - ugandaOffset;
     const { adUnitId, coins, dailyLimit } = this.config;
@@ -147,7 +150,7 @@ export class RewardedCoinsService {
       if (reward.transactionId === eventId) return; // Provider retries original grant.
       if (reward.creditedAt) throw invalid();
       // Check current rollout policy even when the intent was issued under older config.
-      if (!this.isTester(reward.userId) || !reward.user.isActive) throw notEligible();
+      if (!this.isEligible(reward.userId) || !reward.user.isActive) throw notEligible();
       const duplicate = await tx.adCoinReward.findUnique({ where: { transactionId: eventId } });
       if (duplicate) throw invalid();
       const claimed = await tx.adCoinReward.updateMany({
